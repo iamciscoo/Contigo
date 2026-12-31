@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState, type FormEvent } from "react";
+import { createPortal } from "react-dom";
 import { Sparkle, UsersThree, X } from "@phosphor-icons/react";
 import {
   isDefaultDisplayName,
@@ -50,7 +51,7 @@ export function DisplayNameModal({
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [open, dismissible, onClose]);
 
-  if (!open) return null;
+  if (!open || typeof document === "undefined") return null;
 
   function handleSubmit(e: FormEvent) {
     e.preventDefault();
@@ -72,14 +73,14 @@ export function DisplayNameModal({
     onConfirm(updated);
   }
 
-  return (
+  return createPortal(
     <div
       role="dialog"
       aria-modal="true"
       aria-labelledby="display-name-modal-title"
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 px-4 backdrop-blur-md"
+      className="fixed inset-0 z-[80] flex items-center justify-center bg-black/75 px-4 backdrop-blur-md"
     >
-      <div className="popover-enter glass-panel relative w-full max-w-md rounded-3xl border-[#FF5C93]/35 p-6 shadow-2xl shadow-black/75">
+      <div className="popover-enter relative w-full max-w-md rounded-3xl border border-[#FF5C93]/35 bg-[#161124]/96 p-6 shadow-2xl shadow-black/80 backdrop-blur-2xl">
         {dismissible && onClose && (
           <button
             type="button"
@@ -142,6 +143,7 @@ export function DisplayNameModal({
           </button>
         </form>
       </div>
-    </div>
+    </div>,
+    document.body
   );
 }

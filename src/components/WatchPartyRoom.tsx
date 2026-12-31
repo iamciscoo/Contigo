@@ -4,6 +4,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import {
   ArrowsClockwise,
   ChatCircleDots,
@@ -1185,27 +1186,30 @@ export function WatchPartyRoom({
         </button>
       )}
 
-      {/* Half-Height Frosted Mobile Chat Sheet (keeps the video visible at the top half!) */}
-      {mobileChatOpen && (
-        <div
-          role="dialog"
-          aria-modal="false"
-          aria-label="Party chat"
-          className="sheet-enter fixed inset-x-0 bottom-0 z-50 xl:hidden"
-        >
-          <PartyChatPanel
-            participants={participants}
-            messages={messages}
-            currentClientId={sessionId || profile.clientId}
-            partyStarted={party.started}
-            isHost={isHost}
-            variant="sheet"
-            onCloseSheet={() => setMobileChatOpen(false)}
-            onManagePermission={managePermission}
-            onSendMessage={sendChatMessage}
-          />
-        </div>
-      )}
+      {/* Half-Height Frosted Mobile Chat Sheet portaled above the mobile dock while keeping video visible */}
+      {mobileChatOpen &&
+        typeof document !== "undefined" &&
+        createPortal(
+          <div
+            role="dialog"
+            aria-modal="false"
+            aria-label="Party chat"
+            className="sheet-enter fixed inset-x-0 bottom-0 z-[70] xl:hidden"
+          >
+            <PartyChatPanel
+              participants={participants}
+              messages={messages}
+              currentClientId={sessionId || profile.clientId}
+              partyStarted={party.started}
+              isHost={isHost}
+              variant="sheet"
+              onCloseSheet={() => setMobileChatOpen(false)}
+              onManagePermission={managePermission}
+              onSendMessage={sendChatMessage}
+            />
+          </div>,
+          document.body
+        )}
     </AppShell>
   );
 }

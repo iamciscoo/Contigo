@@ -134,7 +134,7 @@ export function PartyChatPanel({
       }
       className={
         isSheet
-          ? "glass-panel flex h-[58dvh] max-h-[560px] w-full flex-col overflow-hidden rounded-t-[28px] border-x-0 border-b-0 border-t border-white/18 bg-[#120e1e]/92 shadow-[0_-18px_48px_rgba(0,0,0,0.68)] transition-transform duration-200 ease-[var(--ease-drawer)]"
+          ? "flex h-[58dvh] max-h-[560px] w-full flex-col overflow-hidden rounded-t-[28px] border-t border-white/20 bg-[#120d1d]/96 backdrop-blur-2xl shadow-[0_-20px_54px_rgba(0,0,0,0.82)] transition-transform duration-200 ease-[var(--ease-drawer)]"
           : "glass-panel hidden h-[500px] flex-col overflow-hidden rounded-3xl xl:sticky xl:top-[96px] xl:flex xl:h-[min(720px,calc(100dvh-124px))] xl:min-h-[580px]"
       }
     >
