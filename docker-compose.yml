@@ -1,0 +1,22 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: contigo-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: contigo
+      POSTGRES_PASSWORD: contigo_local_password
+      POSTGRES_DB: contigo
+    ports:
+      - "5433:5432"
+    volumes:
+      - contigo_pgdata:/var/lib/postgresql/data
+      - ./supabase/migrations/001_init.sql:/docker-entrypoint-initdb.d/01_init.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U contigo -d contigo"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+volumes:
+  contigo_pgdata:

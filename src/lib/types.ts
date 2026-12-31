@@ -1,0 +1,184 @@
+export type MediaType = "movie" | "tv";
+
+export interface MediaItem {
+  id: number;
+  mediaType: MediaType;
+  title: string;
+  overview: string;
+  posterPath: string | null;
+  backdropPath: string | null;
+  releaseYear: string;
+  voteAverage: number;
+  genreIds: number[];
+}
+
+export interface GenreItem {
+  id: number;
+  name: string;
+  backdropPath?: string | null;
+}
+
+export interface SeasonSummary {
+  seasonNumber: number;
+  name: string;
+  episodeCount: number;
+  posterPath: string | null;
+  airDate: string | null;
+}
+
+export interface EpisodeItem {
+  episodeNumber: number;
+  seasonNumber: number;
+  name: string;
+  overview: string;
+  stillPath: string | null;
+  runtime: number | null;
+  airDate: string | null;
+}
+
+export interface MediaDetails extends MediaItem {
+  genres: GenreItem[];
+  runtime: number | null;
+  tagline: string;
+  numberOfSeasons?: number;
+  seasons?: SeasonSummary[];
+  recommendations: MediaItem[];
+}
+
+export interface HomeCatalog {
+  configured: boolean;
+  hero: MediaItem | null;
+  heroGenres: string[];
+  categories: GenreItem[];
+  trendingMovies: MediaItem[];
+  trendingSeries: MediaItem[];
+  popularMovies: MediaItem[];
+}
+
+export interface BeamCubeAvailability {
+  available: boolean;
+  type?: MediaType;
+  title?: string;
+  year?: number;
+  tmdb?: number;
+  imdb?: string;
+  season?: number;
+  episode?: number;
+  quality?: string;
+  error?: string;
+}
+
+export type BeamCubeEventName =
+  | "ready"
+  | "play"
+  | "pause"
+  | "seeked"
+  | "ended"
+  | "time"
+  | "episode"
+  | "error";
+
+export interface BeamCubeEvent {
+  player: "beamcube";
+  event: BeamCubeEventName;
+  type?: MediaType | "anime";
+  tmdb?: number;
+  imdb?: string;
+  season?: number;
+  episode?: number;
+  time?: number;
+  duration?: number;
+  message?: string;
+}
+
+export type BeamCubeCommand =
+  | { command: "play" }
+  | { command: "pause" }
+  | { command: "mute" }
+  | { command: "unmute" }
+  | { command: "seek"; time: number }
+  | { command: "volume"; volume: number };
+
+export interface PartyState {
+  code: string;
+  mediaType: MediaType;
+  tmdbId: number;
+  title: string;
+  posterPath: string | null;
+  backdropPath: string | null;
+  season: number;
+  episode: number;
+  isPlaying: boolean;
+  positionSec: number;
+  durationSec: number;
+  stateUpdatedAt: number;
+  revision: number;
+  updatedBy: string;
+  hostClientId: string;
+  hostName: string;
+  createdAt: string;
+}
+
+export interface PartyParticipant {
+  clientId: string;
+  displayName: string;
+  isHost: boolean;
+  lastSeenAt: string;
+}
+
+export interface PartyMessage {
+  id: number;
+  partyCode: string;
+  clientId: string;
+  displayName: string;
+  body: string;
+  kind: "chat" | "system";
+  createdAt: string;
+}
+
+export interface PartySnapshotResponse {
+  party: PartyState;
+  participants: PartyParticipant[];
+  messages: PartyMessage[];
+  serverNowMs: number;
+}
+
+export type PartyRealtimeEvent =
+  | {
+      type: "state";
+      party: PartyState;
+      serverNowMs: number;
+      actorClientId?: string;
+    }
+  | {
+      type: "message";
+      message: PartyMessage;
+    }
+  | {
+      type: "presence";
+      participants: PartyParticipant[];
+    };
+
+export interface WatchProgressItem {
+  mediaType: MediaType;
+  tmdbId: number;
+  title: string;
+  backdropPath: string | null;
+  posterPath: string | null;
+  season: number;
+  episode: number;
+  positionSec: number;
+  durationSec: number;
+  updatedAt: string;
+}
+
+export interface FavoriteItem {
+  mediaType: MediaType;
+  tmdbId: number;
+  title: string;
+  posterPath: string | null;
+  backdropPath: string | null;
+  voteAverage: number | null;
+  releaseYear: string | null;
+  createdAt: string;
+}
