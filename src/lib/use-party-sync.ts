@@ -18,12 +18,16 @@ import {
 } from "./client-id";
 import { getSupabaseBrowserClient } from "./supabase";
 import {
+  canControlRoom,
   computeExpectedTime,
   computeServerOffsetMs,
   computeSyncCommands,
-  DEFAULT_DRIFT_THRESHOLD_SEC,
+  DRIFT_SEEK_COOLDOWN_MS,
   evaluateReadyGate,
   isEchoEvent,
+  isRoomHost,
+  JOIN_SETTLE_MS,
+  PASSIVE_DRIFT_THRESHOLD_SEC,
   shouldAcceptRevision,
   type AppliedRemoteAction,
   type ReadyGateStatus,
@@ -32,9 +36,11 @@ import type {
   MediaType,
   PartyMessage,
   PartyParticipant,
+  PartyPermissionAction,
   PartyRealtimeEvent,
   PartySnapshotResponse,
   PartyState,
+  PartyStateAction,
 } from "./types";
 
 export interface UsePartySyncResult {
@@ -53,10 +59,15 @@ export interface UsePartySyncResult {
   driftSec: number;
   mutedForAutoplay: boolean;
   playerError: string | null;
+  permissionNotice: string | null;
   readyGate: ReadyGateStatus;
   amIReady: boolean;
+  isHost: boolean;
+  isAdmin: boolean;
+  canControl: boolean;
+  controlRequested: boolean;
   sendPlaybackAction: (
-    action: "play" | "unready" | "pause" | "seek",
+    action: Exclude<PartyStateAction, "media">,
     positionSec: number,
     isPlayingOverride?: boolean
   ) => Promise<void>;
@@ -69,6 +80,10 @@ export interface UsePartySyncResult {
     season?: number;
     episode?: number;
   }) => Promise<void>;
+  managePermission: (
+    action: PartyPermissionAction,
+    targetClientId?: string
+  ) => Promise<void>;
   sendChatMessage: (body: string) => Promise<void>;
   forceResync: () => void;
   unmutePlayer: () => void;
@@ -102,7 +117,9 @@ export function usePartySync(
 
   const [playerReady, setPlayerReady] = useState(false);
   const [localTime, setLocalTime] = useState(
-    initialSnapshot?.party.positionSec ?? 0
+    initialSnapshot
+      ? computeExpectedTime(initialSnapshot.party, initialSnapshot.serverNowMs)
+      : 0
   );
   const [duration, setDuration] = useState(
     initialSnapshot?.party.durationSec ?? 0
@@ -111,26 +128,41 @@ export function usePartySync(
   const [driftSec, setDriftSec] = useState(0);
   const [mutedForAutoplay, setMutedForAutoplay] = useState(false);
   const [playerError, setPlayerError] = useState<string | null>(null);
+  const [permissionNotice, setPermissionNotice] = useState<string | null>(null);
 
   const partyRef = useRef<PartyState | null>(party);
+  const participantsRef = useRef<PartyParticipant[]>(participants);
+  const canControlRef = useRef(false);
   const localRef = useRef({
     isPlaying: false,
-    currentTime: 0,
+    currentTime: initialSnapshot
+      ? computeExpectedTime(initialSnapshot.party, initialSnapshot.serverNowMs)
+      : 0,
     ready: false,
-    duration: 0,
+    duration: initialSnapshot?.party.durationSec ?? 0,
   });
-  const serverOffsetRef = useRef(0);
+  const serverOffsetRef = useRef(
+    initialSnapshot ? Math.round(initialSnapshot.serverNowMs - Date.now()) : 0
+  );
   const lastRevisionRef = useRef(initialSnapshot?.party.revision ?? 0);
   const appliedRemoteRef = useRef<AppliedRemoteAction | null>(null);
   const channelRef = useRef<RealtimeChannel | null>(null);
   const profileRef = useRef<LocalProfile>(profile);
   const sessionIdRef = useRef<string>("");
   const autoplayTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const lastProgressSavedRef = useRef(0);
+  const noticeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const lastProgressSavedRef = useRef({ atMs: 0, posSec: -1 });
+  const joinSettleUntilRef = useRef(Date.now() + JOIN_SETTLE_MS);
+  const lastDriftSeekAtRef = useRef(0);
+  const initialSyncedRef = useRef(false);
 
   useEffect(() => {
     partyRef.current = party;
   }, [party]);
+
+  useEffect(() => {
+    participantsRef.current = participants;
+  }, [participants]);
 
   useEffect(() => {
     const loaded = loadLocalProfile();
@@ -139,6 +171,34 @@ export function usePartySync(
     setSessionId(tabId);
     profileRef.current = loaded;
     sessionIdRef.current = tabId;
+  }, []);
+
+  const activeClientId = sessionId || profile.clientId;
+  const isHost = useMemo(
+    () => isRoomHost(party?.hostClientId, activeClientId),
+    [party?.hostClientId, activeClientId]
+  );
+  const isAdmin = useMemo(
+    () => canControlRoom(party?.hostClientId, participants, activeClientId),
+    [party?.hostClientId, participants, activeClientId]
+  );
+  const canControl = isAdmin;
+  const controlRequested = useMemo(
+    () =>
+      participants.some(
+        (p) => p.clientId === activeClientId && Boolean(p.controlRequested)
+      ),
+    [participants, activeClientId]
+  );
+
+  useEffect(() => {
+    canControlRef.current = canControl;
+  }, [canControl]);
+
+  const showPermissionNotice = useCallback((text: string) => {
+    setPermissionNotice(text);
+    if (noticeTimerRef.current) clearTimeout(noticeTimerRef.current);
+    noticeTimerRef.current = setTimeout(() => setPermissionNotice(null), 3500);
   }, []);
 
   const getServerNowMs = useCallback(
@@ -153,17 +213,22 @@ export function usePartySync(
         localRef.current,
         incoming,
         nowServer,
-        { forceSeek }
+        { forceSeek, driftThresholdSec: PASSIVE_DRIFT_THRESHOLD_SEC }
       );
 
       if (commands.length === 0) return;
 
+      const hadSeek = commands.some((c) => c.command === "seek");
       appliedRemoteRef.current = {
         isPlaying: incoming.started && incoming.isPlaying,
         targetTime: expectedTime,
         appliedAtMs: Date.now(),
         revision: incoming.revision,
+        hadSeek,
       };
+      if (hadSeek) {
+        lastDriftSeekAtRef.current = Date.now();
+      }
 
       for (const cmd of commands) {
         sendBeamCubeCommand(iframeRef.current, cmd);
@@ -181,11 +246,21 @@ export function usePartySync(
             partyRef.current?.isPlaying &&
             !localRef.current.isPlaying
           ) {
+            appliedRemoteRef.current = {
+              isPlaying: true,
+              targetTime: computeExpectedTime(
+                partyRef.current,
+                getServerNowMs()
+              ),
+              appliedAtMs: Date.now(),
+              revision: partyRef.current.revision,
+              hadSeek: true,
+            };
             sendBeamCubeCommand(iframeRef.current, { command: "mute" });
             sendBeamCubeCommand(iframeRef.current, { command: "play" });
             setMutedForAutoplay(true);
           }
-        }, 1600);
+        }, 1200);
       } else {
         setMutedForAutoplay(false);
       }
@@ -234,6 +309,8 @@ export function usePartySync(
             ready: false,
             duration: 0,
           };
+          initialSyncedRef.current = false;
+          joinSettleUntilRef.current = Date.now() + JOIN_SETTLE_MS;
           setPlayerReady(false);
           setLocalIsPlaying(false);
           setLocalTime(0);
@@ -288,16 +365,20 @@ export function usePartySync(
     }
   }, [applyRemoteStateToPlayer, code]);
 
+  // Only fetch snapshot on mount if SSR did not already supply it.
   useEffect(() => {
-    fetchSnapshot();
-  }, [fetchSnapshot]);
+    if (!initialSnapshot) {
+      fetchSnapshot();
+    }
+  }, [fetchSnapshot, initialSnapshot]);
 
-  // Presence heartbeat
+  // Presence heartbeat (25s interval with 60s server TTL to reduce network chatter).
   useEffect(() => {
     if (!sessionId) return;
     let active = true;
 
     const sendHeartbeat = (announce: boolean) => {
+      const t0 = Date.now();
       fetch(`/api/parties/${encodeURIComponent(code)}/presence`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -308,11 +389,25 @@ export function usePartySync(
         }),
       })
         .then(async (r) => {
+          const t1 = Date.now();
           if (r.status === 404) {
-            if (active) setError("This watch party no longer exists. Start a new room to watch together.");
+            if (active) {
+              setError(
+                "This watch party no longer exists. Start a new room to watch together."
+              );
+            }
             return null;
           }
-          return r.ok ? r.json() : null;
+          if (!r.ok) return null;
+          const json = await r.json();
+          if (typeof json.serverNowMs === "number") {
+            serverOffsetRef.current = computeServerOffsetMs(
+              t0,
+              t1,
+              json.serverNowMs
+            );
+          }
+          return json;
         })
         .then((d) => {
           if (active && d?.participants) setParticipants(d.participants);
@@ -321,7 +416,7 @@ export function usePartySync(
     };
 
     sendHeartbeat(true);
-    const interval = setInterval(() => sendHeartbeat(false), 20_000);
+    const interval = setInterval(() => sendHeartbeat(false), 25_000);
 
     const leave = () => {
       fetch(
@@ -390,7 +485,7 @@ export function usePartySync(
               );
               const cid = String(payload.client_id ?? "");
               setParticipants((prev) => {
-                const cutoff = Date.now() - 45_000;
+                const cutoff = Date.now() - 60_000;
                 const filtered = prev.filter(
                   (p) =>
                     p.clientId !== cid && Date.parse(p.lastSeenAt) > cutoff
@@ -400,6 +495,7 @@ export function usePartySync(
                 }
                 return filtered.sort((a, b) => {
                   if (a.isHost !== b.isHost) return a.isHost ? -1 : 1;
+                  if (a.isAdmin !== b.isAdmin) return a.isAdmin ? -1 : 1;
                   return Date.parse(b.lastSeenAt) - Date.parse(a.lastSeenAt);
                 });
               });
@@ -499,7 +595,7 @@ export function usePartySync(
 
   const sendPlaybackAction = useCallback(
     async (
-      action: "play" | "unready" | "pause" | "seek",
+      action: Exclude<PartyStateAction, "media">,
       positionSec: number,
       isPlayingOverride?: boolean
     ) => {
@@ -508,7 +604,21 @@ export function usePartySync(
       const clampedPos = Math.max(0, Number(positionSec.toFixed(2)));
       const started = Boolean(currentParty?.started);
 
-      if (started) {
+      const requiresControl =
+        action === "force_start" ||
+        (started && (action === "play" || action === "pause" || action === "seek"));
+
+      if (requiresControl && !canControlRef.current) {
+        showPermissionNotice(
+          "Only the host or room admins can control playback. Request control below."
+        );
+        if (currentParty) {
+          applyRemoteStateToPlayer(currentParty, false);
+        }
+        return;
+      }
+
+      if (started && action !== "force_start" && action !== "unready") {
         const nextIsPlaying =
           action === "play"
             ? true
@@ -521,6 +631,7 @@ export function usePartySync(
           targetTime: clampedPos,
           appliedAtMs: Date.now(),
           revision: lastRevisionRef.current + 1,
+          hadSeek: action === "seek" || action === "play",
         };
         if (action === "seek") {
           sendBeamCubeCommand(iframeRef.current, {
@@ -549,7 +660,7 @@ export function usePartySync(
               positionSec: clampedPos,
               durationSec: localRef.current.duration,
               isPlaying:
-                action === "play"
+                action === "play" || action === "force_start"
                   ? true
                   : action === "pause"
                     ? false
@@ -560,8 +671,20 @@ export function usePartySync(
             }),
           }
         );
+        const data = await res.json().catch(() => ({}));
+        if (res.status === 403) {
+          showPermissionNotice(
+            data.error ?? "Only the host or room admins can control playback."
+          );
+          if (data.party) {
+            setParty(data.party);
+            partyRef.current = data.party;
+            applyRemoteStateToPlayer(data.party, true);
+          }
+          return;
+        }
         if (!res.ok) return;
-        const data = await res.json();
+
         if (data.participants) {
           setParticipants(data.participants);
           broadcastToSupabase({
@@ -608,7 +731,13 @@ export function usePartySync(
         // Keep UI responsive on transient network hiccup.
       }
     },
-    [applyRemoteStateToPlayer, broadcastToSupabase, code, iframeRef]
+    [
+      applyRemoteStateToPlayer,
+      broadcastToSupabase,
+      code,
+      iframeRef,
+      showPermissionNotice,
+    ]
   );
 
   const changeMedia = useCallback(
@@ -621,6 +750,12 @@ export function usePartySync(
       season?: number;
       episode?: number;
     }) => {
+      if (!canControlRef.current) {
+        showPermissionNotice(
+          "Only the host or room admins can switch the movie or episode."
+        );
+        return;
+      }
       const currentProfile = profileRef.current;
       const res = await fetch(
         `/api/parties/${encodeURIComponent(code)}/state`,
@@ -636,8 +771,14 @@ export function usePartySync(
           }),
         }
       );
+      const data = await res.json().catch(() => ({}));
+      if (res.status === 403) {
+        showPermissionNotice(
+          data.error ?? "Only the host or room admins can switch titles."
+        );
+        return;
+      }
       if (!res.ok) return;
-      const data = await res.json();
       if (data.participants) {
         setParticipants(data.participants);
       }
@@ -650,6 +791,8 @@ export function usePartySync(
           ready: false,
           duration: 0,
         };
+        initialSyncedRef.current = false;
+        joinSettleUntilRef.current = Date.now() + JOIN_SETTLE_MS;
         setPlayerReady(false);
         setLocalIsPlaying(false);
         setLocalTime(0);
@@ -678,7 +821,50 @@ export function usePartySync(
         });
       }
     },
-    [broadcastToSupabase, code]
+    [broadcastToSupabase, code, showPermissionNotice]
+  );
+
+  const managePermission = useCallback(
+    async (action: PartyPermissionAction, targetClientId?: string) => {
+      const currentProfile = profileRef.current;
+      const res = await fetch(
+        `/api/parties/${encodeURIComponent(code)}/permissions`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            action,
+            clientId: sessionIdRef.current || currentProfile.clientId,
+            displayName: currentProfile.displayName,
+            targetClientId,
+          }),
+        }
+      );
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        if (data.error) showPermissionNotice(data.error);
+        return;
+      }
+      if (data.participants) {
+        setParticipants(data.participants);
+        broadcastToSupabase({
+          type: "presence",
+          participants: data.participants,
+        });
+      }
+      if (data.systemMessage) {
+        setMessages((prev) =>
+          prev.some((m) => m.id === data.systemMessage.id)
+            ? prev
+            : [...prev, data.systemMessage]
+        );
+        broadcastToSupabase({
+          type: "message",
+          message: data.systemMessage,
+        });
+      }
+    },
+    [broadcastToSupabase, code, showPermissionNotice]
   );
 
   const sendChatMessage = useCallback(
@@ -743,7 +929,9 @@ export function usePartySync(
         localRef.current.ready = true;
         setPlayerReady(true);
         setPlayerError(null);
-        if (partyRef.current) {
+        joinSettleUntilRef.current = Date.now() + JOIN_SETTLE_MS;
+        if (partyRef.current && !initialSyncedRef.current) {
+          initialSyncedRef.current = true;
           applyRemoteStateToPlayer(partyRef.current, true);
         }
         return;
@@ -754,15 +942,19 @@ export function usePartySync(
         return;
       }
 
+      const now = Date.now();
+      const inJoinSettle = now < joinSettleUntilRef.current;
+
       if (parsed.event === "play") {
         const currentParty = partyRef.current;
         if (currentParty && !currentParty.started) {
-          // Hold playback until all participants have pressed Play.
+          // Hold playback until all participants press Play (or host clicks Start Now).
           appliedRemoteRef.current = {
             isPlaying: false,
             targetTime: currentParty.positionSec,
-            appliedAtMs: Date.now(),
+            appliedAtMs: now,
             revision: currentParty.revision,
+            hadSeek: true,
           };
           sendBeamCubeCommand(iframeRef.current, { command: "pause" });
           sendBeamCubeCommand(iframeRef.current, {
@@ -781,9 +973,19 @@ export function usePartySync(
           clearTimeout(autoplayTimerRef.current);
           autoplayTimerRef.current = null;
         }
-        if (
-          !isEchoEvent("play", parsed.time, appliedRemoteRef.current, Date.now())
-        ) {
+
+        // Only admins broadcast iframe play/resume events, and never during join settle.
+        if (!canControlRef.current) {
+          if (currentParty && !currentParty.isPlaying) {
+            applyRemoteStateToPlayer(currentParty, false);
+            showPermissionNotice(
+              "Playback is paused by the room host. Request admin control to resume."
+            );
+          }
+          return;
+        }
+        if (inJoinSettle) return;
+        if (!isEchoEvent("play", parsed.time, appliedRemoteRef.current, now)) {
           sendPlaybackAction(
             "play",
             parsed.time ?? localRef.current.currentTime,
@@ -797,14 +999,10 @@ export function usePartySync(
         localRef.current.isPlaying = false;
         setLocalIsPlaying(false);
         if (!partyRef.current?.started) return;
-        if (
-          !isEchoEvent(
-            "pause",
-            parsed.time,
-            appliedRemoteRef.current,
-            Date.now()
-          )
-        ) {
+
+        // Non-admin pauses (e.g. mobile buffer, autoplay block, local pause) stay strictly local.
+        if (!canControlRef.current || inJoinSettle) return;
+        if (!isEchoEvent("pause", parsed.time, appliedRemoteRef.current, now)) {
           sendPlaybackAction(
             "pause",
             parsed.time ?? localRef.current.currentTime,
@@ -816,13 +1014,9 @@ export function usePartySync(
 
       if (parsed.event === "seeked") {
         if (!partyRef.current?.started) return;
+        if (!canControlRef.current || inJoinSettle) return;
         if (
-          !isEchoEvent(
-            "seeked",
-            parsed.time,
-            appliedRemoteRef.current,
-            Date.now()
-          )
+          !isEchoEvent("seeked", parsed.time, appliedRemoteRef.current, now)
         ) {
           sendPlaybackAction(
             "seek",
@@ -840,6 +1034,17 @@ export function usePartySync(
           return;
         }
 
+        // If BeamCube missed the ready message, sync once on the first time tick.
+        if (!localRef.current.ready) {
+          localRef.current.ready = true;
+          setPlayerReady(true);
+        }
+        if (!initialSyncedRef.current) {
+          initialSyncedRef.current = true;
+          applyRemoteStateToPlayer(currentParty, true);
+          return;
+        }
+
         const nowServer = getServerNowMs();
         const expected = computeExpectedTime(currentParty, nowServer);
         const drift = (parsed.time ?? 0) - expected;
@@ -847,19 +1052,25 @@ export function usePartySync(
 
         const inSuppression =
           appliedRemoteRef.current !== null &&
-          Date.now() - appliedRemoteRef.current.appliedAtMs < 2000;
+          now - appliedRemoteRef.current.appliedAtMs < 2600;
+        const seekCooldownPassed =
+          now - lastDriftSeekAtRef.current >= DRIFT_SEEK_COOLDOWN_MS;
 
         if (
+          !inJoinSettle &&
           !inSuppression &&
+          seekCooldownPassed &&
           currentParty.isPlaying &&
           localRef.current.isPlaying &&
-          Math.abs(drift) > DEFAULT_DRIFT_THRESHOLD_SEC
+          Math.abs(drift) > PASSIVE_DRIFT_THRESHOLD_SEC
         ) {
+          lastDriftSeekAtRef.current = now;
           appliedRemoteRef.current = {
             isPlaying: true,
             targetTime: expected,
-            appliedAtMs: Date.now(),
+            appliedAtMs: now,
             revision: currentParty.revision,
+            hadSeek: true,
           };
           sendBeamCubeCommand(iframeRef.current, {
             command: "seek",
@@ -867,11 +1078,14 @@ export function usePartySync(
           });
         }
 
+        const currentPos = parsed.time ?? 0;
         if (
-          Date.now() - lastProgressSavedRef.current > 15_000 &&
+          localRef.current.isPlaying &&
+          now - lastProgressSavedRef.current.atMs > 20_000 &&
+          Math.abs(currentPos - lastProgressSavedRef.current.posSec) >= 5 &&
           profileRef.current.clientId
         ) {
-          lastProgressSavedRef.current = Date.now();
+          lastProgressSavedRef.current = { atMs: now, posSec: currentPos };
           fetch("/api/progress", {
             method: "POST",
             headers: { "Content-Type": "application/json" },
@@ -884,7 +1098,7 @@ export function usePartySync(
               posterPath: currentParty.posterPath,
               season: currentParty.season,
               episode: currentParty.episode,
-              positionSec: parsed.time ?? 0,
+              positionSec: currentPos,
               durationSec: localRef.current.duration,
             }),
           }).catch(() => {});
@@ -894,7 +1108,13 @@ export function usePartySync(
 
     window.addEventListener("message", onMessage);
     return () => window.removeEventListener("message", onMessage);
-  }, [applyRemoteStateToPlayer, getServerNowMs, iframeRef, sendPlaybackAction]);
+  }, [
+    applyRemoteStateToPlayer,
+    getServerNowMs,
+    iframeRef,
+    sendPlaybackAction,
+    showPermissionNotice,
+  ]);
 
   const readyGate = useMemo(
     () => evaluateReadyGate(participants),
@@ -904,9 +1124,9 @@ export function usePartySync(
   const amIReady = useMemo(
     () =>
       participants.some(
-        (p) => p.clientId === sessionId && Boolean(p.readyToPlay)
+        (p) => p.clientId === activeClientId && Boolean(p.readyToPlay)
       ),
-    [participants, sessionId]
+    [participants, activeClientId]
   );
 
   return {
@@ -925,10 +1145,16 @@ export function usePartySync(
     driftSec,
     mutedForAutoplay,
     playerError,
+    permissionNotice,
     readyGate,
     amIReady,
+    isHost,
+    isAdmin,
+    canControl,
+    controlRequested,
     sendPlaybackAction,
     changeMedia,
+    managePermission,
     sendChatMessage,
     forceResync,
     unmutePlayer,

@@ -307,7 +307,7 @@ export function WatchSoloClient({
             key={`${mediaType}:${tmdbId}:${season}:${episode}:${subtitleLang}`}
             src={embedUrl}
             title={title}
-            className="aspect-video w-full min-h-[360px] border-0 lg:min-h-[580px] xl:max-h-[78dvh]"
+            className="aspect-video w-full min-h-[220px] border-0 sm:min-h-[360px] lg:min-h-[580px] xl:max-h-[78dvh]"
             allow="autoplay; fullscreen; picture-in-picture; encrypted-media"
             allowFullScreen
           />

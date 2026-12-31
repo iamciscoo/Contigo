@@ -495,7 +495,7 @@ export function AppShell({
                 onChange={(e) => setQuery(e.target.value)}
                 placeholder="Search movies, series, or actors..."
                 aria-label="Search movies and series"
-                className="h-8 flex-1 bg-transparent text-sm text-white placeholder:text-white/50 focus:outline-none"
+                className="h-8 min-w-0 flex-1 bg-transparent text-base text-white placeholder:text-white/50 focus:outline-none sm:text-sm"
               />
               <button
                 type="button"

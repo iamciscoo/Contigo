@@ -2,19 +2,32 @@
 
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import {
+  Check,
   CheckCircle,
   Circle,
   Crown,
+  HandWaving,
   PaperPlaneRight,
+  ShieldCheck,
   UsersThree,
+  X,
 } from "@phosphor-icons/react";
-import type { PartyMessage, PartyParticipant } from "@/lib/types";
+import type {
+  PartyMessage,
+  PartyParticipant,
+  PartyPermissionAction,
+} from "@/lib/types";
 
 interface PartyChatPanelProps {
   participants: PartyParticipant[];
   messages: PartyMessage[];
   currentClientId: string;
   partyStarted: boolean;
+  isHost: boolean;
+  onManagePermission: (
+    action: PartyPermissionAction,
+    targetClientId?: string
+  ) => Promise<void>;
   onSendMessage: (text: string) => Promise<void>;
 }
 
@@ -23,10 +36,13 @@ export function PartyChatPanel({
   messages,
   currentClientId,
   partyStarted,
+  isHost,
+  onManagePermission,
   onSendMessage,
 }: PartyChatPanelProps) {
   const [draft, setDraft] = useState("");
   const [sending, setSending] = useState(false);
+  const [busyMemberId, setBusyMemberId] = useState<string | null>(null);
   const scrollAreaRef = useRef<HTMLDivElement>(null);
 
   // Scroll ONLY the internal chat feed (never scrollIntoView, which hijacks window.scrollY on page load).
@@ -50,8 +66,24 @@ export function PartyChatPanel({
     }
   }
 
+  async function handleRoleAction(
+    action: PartyPermissionAction,
+    targetClientId: string
+  ) {
+    setBusyMemberId(targetClientId);
+    try {
+      await onManagePermission(action, targetClientId);
+    } finally {
+      setBusyMemberId(null);
+    }
+  }
+
+  const pendingRequests = participants.filter(
+    (p) => p.controlRequested && !p.isAdmin && !p.isHost
+  );
+
   return (
-    <aside className="glass-panel flex h-[500px] flex-col overflow-hidden rounded-3xl xl:sticky xl:top-[92px] xl:h-[min(720px,calc(100dvh-124px))] xl:min-h-[580px]">
+    <aside className="glass-panel flex h-[500px] flex-col overflow-hidden rounded-3xl xl:sticky xl:top-[96px] xl:h-[min(720px,calc(100dvh-124px))] xl:min-h-[580px]">
       <div className="border-b border-white/[0.08] p-5">
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2">
@@ -66,9 +98,50 @@ export function PartyChatPanel({
           </span>
         </div>
 
+        {/* Pending admin permission requests surfaced cleanly to the Host */}
+        {isHost && pendingRequests.length > 0 && (
+          <div className="mt-3 space-y-2 rounded-2xl border border-[#FF5C93]/35 bg-[#FF5C93]/12 p-3">
+            <p className="flex items-center gap-1.5 text-[11px] font-semibold text-[#ffb3cd]">
+              <HandWaving size={13} weight="fill" className="text-[#FF5C93]" />
+              <span>Control Request</span>
+            </p>
+            {pendingRequests.map((req) => (
+              <div
+                key={req.clientId}
+                className="flex items-center justify-between gap-2 text-xs"
+              >
+                <span className="truncate font-semibold text-white">
+                  {req.displayName}
+                </span>
+                <div className="flex shrink-0 items-center gap-1.5">
+                  <button
+                    type="button"
+                    disabled={busyMemberId === req.clientId}
+                    onClick={() => handleRoleAction("grant", req.clientId)}
+                    className="btn-tactile inline-flex h-7 items-center gap-1 rounded-full bg-white px-2.5 text-[11px] font-bold text-[#07070b] hover:bg-white/90 disabled:opacity-50"
+                  >
+                    <Check size={12} weight="bold" />
+                    <span>Allow</span>
+                  </button>
+                  <button
+                    type="button"
+                    disabled={busyMemberId === req.clientId}
+                    aria-label={`Dismiss request from ${req.displayName}`}
+                    onClick={() => handleRoleAction("dismiss", req.clientId)}
+                    className="btn-tactile inline-flex h-7 w-7 items-center justify-center rounded-full bg-white/12 text-white/80 hover:bg-white/20 disabled:opacity-50"
+                  >
+                    <X size={12} weight="bold" />
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+
         <div className="mt-3.5 flex flex-wrap gap-2">
           {participants.map((p) => {
             const isMe = p.clientId === currentClientId;
+            const canToggleRole = isHost && !p.isHost && !isMe;
             return (
               <span
                 key={p.clientId}
@@ -90,11 +163,52 @@ export function PartyChatPanel({
                   ) : (
                     <Circle size={12} className="text-white/40" />
                   ))}
-                {p.isHost && (
-                  <Crown size={12} weight="fill" className="text-amber-300" />
-                )}
+                {p.isHost ? (
+                  <Crown
+                    size={12}
+                    weight="fill"
+                    className="text-amber-300"
+                    aria-label="Host"
+                  />
+                ) : p.isAdmin ? (
+                  <ShieldCheck
+                    size={13}
+                    weight="fill"
+                    className="text-[#FF5C93]"
+                    aria-label="Admin"
+                  />
+                ) : null}
                 <span>{p.displayName}</span>
+                {p.isHost ? (
+                  <span className="text-[10px] font-semibold text-amber-200/85">
+                    Host
+                  </span>
+                ) : p.isAdmin ? (
+                  <span className="text-[10px] font-semibold text-[#ffb3cd]">
+                    Admin
+                  </span>
+                ) : null}
                 {isMe && <span className="text-[10px] opacity-70">(you)</span>}
+
+                {canToggleRole && (
+                  <button
+                    type="button"
+                    disabled={busyMemberId === p.clientId}
+                    onClick={() =>
+                      handleRoleAction(
+                        p.isAdmin ? "revoke" : "grant",
+                        p.clientId
+                      )
+                    }
+                    className={`btn-tactile ml-0.5 rounded-full px-2 py-0.5 text-[10px] font-semibold transition-colors disabled:opacity-50 ${
+                      p.isAdmin
+                        ? "bg-white/12 text-white/75 hover:bg-rose-500/25 hover:text-rose-200"
+                        : "bg-[#FF5C93]/20 text-[#ffb3cd] hover:bg-[#FF5C93]/35"
+                    }`}
+                  >
+                    {p.isAdmin ? "Revoke" : "Give Admin"}
+                  </button>
+                )}
               </span>
             );
           })}
@@ -160,7 +274,7 @@ export function PartyChatPanel({
           maxLength={500}
           placeholder="Message the party..."
           aria-label="Send chat message"
-          className="h-10 flex-1 rounded-full border border-white/10 bg-white/[0.06] px-4 text-xs text-white placeholder:text-white/45 focus:border-white/35 focus:outline-none"
+          className="h-10 min-w-0 flex-1 rounded-full border border-white/10 bg-white/[0.06] px-4 text-base text-white placeholder:text-white/45 focus:border-white/35 focus:outline-none sm:text-xs"
         />
         <button
           type="submit"

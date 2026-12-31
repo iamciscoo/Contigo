@@ -116,6 +116,8 @@ const SCHEMA = [
       { type: "string", key: "client_id", size: 100, required: true },
       { type: "string", key: "display_name", size: 64, required: true },
       { type: "boolean", key: "is_host", required: false, xdefault: false },
+      { type: "boolean", key: "is_admin", required: false, xdefault: false },
+      { type: "boolean", key: "control_requested", required: false, xdefault: false },
       { type: "boolean", key: "ready_to_play", required: false, xdefault: false },
       { type: "integer", key: "last_seen_ms", required: true },
     ],

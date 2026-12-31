@@ -27,7 +27,14 @@ export async function GET(request: Request) {
       providerId,
       page,
     });
-    return NextResponse.json({ configured: true, results });
+    return NextResponse.json(
+      { configured: true, results },
+      {
+        headers: {
+          "Cache-Control": "public, s-maxage=300, stale-while-revalidate=600",
+        },
+      }
+    );
   } catch (error) {
     return NextResponse.json(
       {

@@ -11,6 +11,10 @@ import type {
 
 const TMDB_BASE = "https://api.themoviedb.org/3";
 const TMDB_IMG_BASE = "https://image.tmdb.org/t/p";
+const MAX_TMDB_CACHE_ENTRIES = 250;
+
+const tmdbMemoryCache = new Map<string, { expiresAt: number; data: unknown }>();
+const tmdbInFlight = new Map<string, Promise<unknown>>();
 
 export const FEATURED_CATEGORIES: Array<{ id: number; name: string }> = [
   { id: 28, name: "Action" },
@@ -59,6 +63,18 @@ async function tmdbFetch<T>(
   for (const [k, v] of Object.entries(params)) {
     url.searchParams.set(k, String(v));
   }
+  const cacheKey = url.toString();
+  const now = Date.now();
+  const cached = tmdbMemoryCache.get(cacheKey);
+  if (cached && cached.expiresAt > now) {
+    return cached.data as T;
+  }
+
+  const pending = tmdbInFlight.get(cacheKey);
+  if (pending) {
+    return (await pending) as T;
+  }
+
   if (!token && apiKey) {
     url.searchParams.set("api_key", apiKey);
   }
@@ -68,16 +84,32 @@ async function tmdbFetch<T>(
     headers.Authorization = `Bearer ${token}`;
   }
 
-  const res = await fetch(url.toString(), {
-    headers,
-    signal: AbortSignal.timeout(7000),
-    next: { revalidate: revalidateSec },
+  const requestPromise = (async () => {
+    const res = await fetch(url.toString(), {
+      headers,
+      signal: AbortSignal.timeout(7000),
+      next: { revalidate: revalidateSec },
+    });
+
+    if (!res.ok) {
+      throw new Error(`TMDB request failed (${res.status}) for ${endpoint}`);
+    }
+    const json = (await res.json()) as T;
+    if (tmdbMemoryCache.size >= MAX_TMDB_CACHE_ENTRIES) {
+      const oldestKey = tmdbMemoryCache.keys().next().value;
+      if (oldestKey) tmdbMemoryCache.delete(oldestKey);
+    }
+    tmdbMemoryCache.set(cacheKey, {
+      expiresAt: Date.now() + revalidateSec * 1000,
+      data: json,
+    });
+    return json;
+  })().finally(() => {
+    tmdbInFlight.delete(cacheKey);
   });
 
-  if (!res.ok) {
-    throw new Error(`TMDB request failed (${res.status}) for ${endpoint}`);
-  }
-  return (await res.json()) as T;
+  tmdbInFlight.set(cacheKey, requestPromise);
+  return requestPromise;
 }
 
 interface TmdbRawItem {

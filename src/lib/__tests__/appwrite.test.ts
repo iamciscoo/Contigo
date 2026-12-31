@@ -55,12 +55,28 @@ describe("Appwrite document IDs and mappers", () => {
       client_id: "u1",
       display_name: "Cisco",
       is_host: true,
+      is_admin: true,
+      control_requested: false,
       ready_to_play: true,
       last_seen_ms: 1798740000000,
     });
     assert.equal(participant.clientId, "u1");
     assert.equal(participant.isHost, true);
+    assert.equal(participant.isAdmin, true);
+    assert.equal(participant.controlRequested, false);
     assert.equal(participant.readyToPlay, true);
+
+    const viewer = mapAppwriteParticipantDoc({
+      client_id: "u2",
+      display_name: "Maya",
+      is_host: false,
+      is_admin: false,
+      control_requested: true,
+      ready_to_play: false,
+      last_seen_ms: 1798740000000,
+    });
+    assert.equal(viewer.isAdmin, false);
+    assert.equal(viewer.controlRequested, true);
 
     const message = mapAppwriteMessageDoc({
       $createdAt: "2026-12-31T18:01:00.000Z",

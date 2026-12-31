@@ -31,7 +31,14 @@ export async function GET(request: Request) {
         ? getSeasonEpisodes(tmdbId, Number.isInteger(season) && season >= 1 ? season : 1)
         : Promise.resolve([]),
     ]);
-    return NextResponse.json({ configured: true, details, episodes });
+    return NextResponse.json(
+      { configured: true, details, episodes },
+      {
+        headers: {
+          "Cache-Control": "public, s-maxage=300, stale-while-revalidate=600",
+        },
+      }
+    );
   } catch (error) {
     return NextResponse.json(
       {

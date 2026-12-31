@@ -15,7 +15,14 @@ export async function GET(request: Request) {
 
   try {
     const results = await searchTmdb(query, page);
-    return NextResponse.json({ configured: true, results });
+    return NextResponse.json(
+      { configured: true, results },
+      {
+        headers: {
+          "Cache-Control": "public, s-maxage=60, stale-while-revalidate=180",
+        },
+      }
+    );
   } catch (error) {
     return NextResponse.json(
       {

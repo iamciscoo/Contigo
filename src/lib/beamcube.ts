@@ -76,20 +76,44 @@ export function buildBeamCubeJsonUrl(
     : `${BEAMCUBE_ORIGIN}/embed/movie/${id}.json`;
 }
 
+const BEAMCUBE_CACHE_TTL_MS = 180_000;
+const beamCubeAvailabilityCache = new Map<
+  string,
+  { expiresAt: number; value: BeamCubeAvailability }
+>();
+
 export async function checkBeamCubeAvailability(
   mediaType: MediaType,
   tmdbId: number,
   season = 1,
   episode = 1
 ): Promise<BeamCubeAvailability> {
+  const url = buildBeamCubeJsonUrl(mediaType, tmdbId, season, episode);
+  const now = Date.now();
+  const cached = beamCubeAvailabilityCache.get(url);
+  if (cached && cached.expiresAt > now) {
+    return cached.value;
+  }
+
   try {
-    const url = buildBeamCubeJsonUrl(mediaType, tmdbId, season, episode);
-    const res = await fetch(url, { cache: "no-store" });
+    const res = await fetch(url, {
+      cache: "no-store",
+      signal: AbortSignal.timeout(4500),
+    });
     const data = (await res.json()) as BeamCubeAvailability;
-    return {
+    const value: BeamCubeAvailability = {
       ...data,
       available: Boolean(res.ok && data.available),
     };
+    if (beamCubeAvailabilityCache.size >= 200) {
+      const oldest = beamCubeAvailabilityCache.keys().next().value;
+      if (oldest) beamCubeAvailabilityCache.delete(oldest);
+    }
+    beamCubeAvailabilityCache.set(url, {
+      expiresAt: Date.now() + BEAMCUBE_CACHE_TTL_MS,
+      value,
+    });
+    return value;
   } catch {
     return {
       available: false,

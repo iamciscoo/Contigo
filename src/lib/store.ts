@@ -9,6 +9,7 @@ import {
   appwriteHeartbeatPresence,
   appwriteRemovePresence,
   appwriteToggleFavorite,
+  appwriteUpdateParticipantPermission,
   appwriteUpdatePartyState,
   appwriteUpsertWatchProgress,
 } from "./appwrite-server";
@@ -23,6 +24,7 @@ import {
   pgHeartbeatPresence,
   pgRemovePresence,
   pgToggleFavorite,
+  pgUpdateParticipantPermission,
   pgUpdatePartyState,
   pgUpsertWatchProgress,
 } from "./postgres-store";
@@ -31,8 +33,10 @@ import type {
   MediaType,
   PartyMessage,
   PartyParticipant,
+  PartyPermissionAction,
   PartySnapshotResponse,
   PartyState,
+  PartyStateAction,
   WatchProgressItem,
 } from "./types";
 
@@ -98,7 +102,7 @@ export function getPartySnapshot(
 
 export function updatePartyState(input: {
   code: string;
-  action: "play" | "unready" | "pause" | "seek" | "media";
+  action: PartyStateAction;
   clientId: string;
   progressClientId: string;
   displayName: string;
@@ -116,6 +120,7 @@ export function updatePartyState(input: {
   };
 }): Promise<{
   notFound?: boolean;
+  forbidden?: boolean;
   party?: PartyState;
   participants?: PartyParticipant[];
   systemMessage?: PartyMessage | null;
@@ -124,6 +129,23 @@ export function updatePartyState(input: {
   return getStorageBackend() === "appwrite"
     ? appwriteUpdatePartyState(input)
     : pgUpdatePartyState(input);
+}
+
+export function updateParticipantPermission(input: {
+  code: string;
+  action: PartyPermissionAction;
+  actorClientId: string;
+  actorDisplayName: string;
+  targetClientId?: string;
+}): Promise<{
+  notFound?: boolean;
+  forbidden?: boolean;
+  participants?: PartyParticipant[];
+  systemMessage?: PartyMessage | null;
+}> {
+  return getStorageBackend() === "appwrite"
+    ? appwriteUpdateParticipantPermission(input)
+    : pgUpdateParticipantPermission(input);
 }
 
 export function heartbeatPresence(input: {

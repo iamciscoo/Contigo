@@ -69,10 +69,13 @@ export function mapAppwriteParticipantDoc(
   doc: Record<string, unknown>
 ): PartyParticipant {
   const ms = Number(doc.last_seen_ms ?? Date.now());
+  const isHost = Boolean(doc.is_host);
   return {
     clientId: String(doc.client_id ?? ""),
     displayName: String(doc.display_name ?? "Viewer"),
-    isHost: Boolean(doc.is_host),
+    isHost,
+    isAdmin: isHost || Boolean(doc.is_admin),
+    controlRequested: Boolean(doc.control_requested),
     readyToPlay: Boolean(doc.ready_to_play),
     lastSeenAt: new Date(Number.isFinite(ms) ? ms : Date.now()).toISOString(),
   };

@@ -197,7 +197,7 @@ export function ExploreClient({
               value={searchInput}
               onChange={(e) => setSearchInput(e.target.value)}
               placeholder="Search titles..."
-              className="h-7 flex-1 bg-transparent text-xs text-white placeholder:text-white/50 focus:outline-none"
+              className="h-7 min-w-0 flex-1 bg-transparent text-base text-white placeholder:text-white/50 focus:outline-none sm:text-xs"
             />
           </form>
         </div>

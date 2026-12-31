@@ -142,7 +142,7 @@ export default function WatchPartyHubPage() {
                 Enter the 6-character code shared by your friend to join their
                 private room.
               </p>
-              <div className="mt-5 flex gap-2.5">
+              <div className="mt-5 flex flex-col gap-2.5 sm:flex-row">
                 <input
                   type="text"
                   value={joinCode}
@@ -150,11 +150,11 @@ export default function WatchPartyHubPage() {
                   placeholder="e.g. K7M9XP"
                   maxLength={12}
                   aria-label="Room code"
-                  className="h-11 flex-1 rounded-full border border-[#302741] bg-[#14101e]/90 px-5 font-mono text-sm uppercase tracking-widest text-white placeholder:tracking-normal placeholder:text-white/40 focus:border-[#FF5C93]/60 focus:outline-none"
+                  className="h-11 min-w-0 flex-1 rounded-full border border-[#302741] bg-[#14101e]/90 px-4 font-mono text-base uppercase tracking-widest text-white placeholder:tracking-normal placeholder:text-white/40 focus:border-[#FF5C93]/60 focus:outline-none sm:px-5 sm:text-sm"
                 />
                 <button
                   type="submit"
-                  className="btn-tactile inline-flex h-11 items-center gap-2 rounded-full bg-white px-6 text-xs font-bold text-[#07070b] hover:bg-white/90"
+                  className="btn-tactile inline-flex h-11 shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-full bg-white px-6 text-xs font-bold text-[#07070b] hover:bg-white/90"
                 >
                   <span>Join Room</span>
                   <ArrowRight size={15} weight="bold" />
@@ -198,7 +198,7 @@ export default function WatchPartyHubPage() {
                   min={1}
                   value={tmdbId}
                   onChange={(e) => setTmdbId(e.target.value)}
-                  className="h-10 w-28 rounded-full border border-[#302741] bg-[#181322]/90 px-4 text-xs text-white focus:border-[#FF5C93]/60 focus:outline-none"
+                  className="h-10 w-28 rounded-full border border-[#302741] bg-[#181322]/90 px-4 text-base text-white focus:border-[#FF5C93]/60 focus:outline-none sm:text-xs"
                 />
               </div>
 
@@ -213,7 +213,7 @@ export default function WatchPartyHubPage() {
                       min={1}
                       value={season}
                       onChange={(e) => setSeason(e.target.value)}
-                      className="h-10 w-16 rounded-full border border-[#302741] bg-[#181322]/90 px-2.5 text-center text-xs text-white focus:border-[#FF5C93]/60 focus:outline-none"
+                      className="h-10 w-18 rounded-full border border-[#302741] bg-[#181322]/90 px-2.5 text-center text-base text-white focus:border-[#FF5C93]/60 focus:outline-none sm:w-16 sm:text-xs"
                     />
                   </div>
                   <div>
@@ -225,7 +225,7 @@ export default function WatchPartyHubPage() {
                       min={1}
                       value={episode}
                       onChange={(e) => setEpisode(e.target.value)}
-                      className="h-10 w-16 rounded-full border border-[#302741] bg-[#181322]/90 px-2.5 text-center text-xs text-white focus:border-[#FF5C93]/60 focus:outline-none"
+                      className="h-10 w-18 rounded-full border border-[#302741] bg-[#181322]/90 px-2.5 text-center text-base text-white focus:border-[#FF5C93]/60 focus:outline-none sm:w-16 sm:text-xs"
                     />
                   </div>
                 </>
@@ -303,7 +303,7 @@ export default function WatchPartyHubPage() {
             Find a Movie or Series via TMDB
           </h2>
           <form onSubmit={handleSearch} className="flex gap-2.5">
-            <div className="relative flex-1">
+            <div className="relative min-w-0 flex-1">
               <MagnifyingGlass
                 size={16}
                 className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-white/45"
@@ -313,12 +313,12 @@ export default function WatchPartyHubPage() {
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 placeholder="Search Fight Club, Breaking Bad, Dune..."
-                className="h-11 w-full rounded-full border border-[#302741] bg-[#14101e]/90 pl-11 pr-4 text-xs text-white placeholder:text-white/45 focus:border-[#FF5C93]/60 focus:outline-none"
+                className="h-11 w-full rounded-full border border-[#302741] bg-[#14101e]/90 pl-11 pr-4 text-base text-white placeholder:text-white/45 focus:border-[#FF5C93]/60 focus:outline-none sm:text-xs"
               />
             </div>
             <button
               type="submit"
-              className="btn-tactile h-11 rounded-full bg-white/12 px-5 text-xs font-semibold text-white hover:bg-white/20"
+              className="btn-tactile h-11 shrink-0 rounded-full bg-white/12 px-5 text-xs font-semibold text-white hover:bg-white/20"
             >
               Search
             </button>

@@ -19,6 +19,7 @@ export interface AppliedRemoteAction {
   targetTime: number;
   appliedAtMs: number;
   revision: number;
+  hadSeek?: boolean;
 }
 
 export interface ReadyGateStatus {
@@ -29,7 +30,29 @@ export interface ReadyGateStatus {
 }
 
 export const DEFAULT_DRIFT_THRESHOLD_SEC = 1.5;
-export const ECHO_SUPPRESSION_MS = 1800;
+export const PASSIVE_DRIFT_THRESHOLD_SEC = 2.2;
+export const DRIFT_SEEK_COOLDOWN_MS = 6000;
+export const JOIN_SETTLE_MS = 3500;
+export const ECHO_SUPPRESSION_MS = 2600;
+export const SEEK_PAUSE_SUPPRESSION_MS = 1500;
+
+export function isRoomHost(
+  hostClientId: string | null | undefined,
+  clientId: string | null | undefined
+): boolean {
+  return Boolean(hostClientId && clientId && hostClientId === clientId);
+}
+
+export function canControlRoom(
+  hostClientId: string | null | undefined,
+  participants: Pick<PartyParticipant, "clientId" | "isHost" | "isAdmin">[],
+  clientId: string | null | undefined
+): boolean {
+  if (!clientId) return false;
+  if (isRoomHost(hostClientId, clientId)) return true;
+  const member = participants.find((p) => p.clientId === clientId);
+  return Boolean(member && (member.isHost || member.isAdmin));
+}
 
 export function evaluateReadyGate(
   participants: Pick<PartyParticipant, "displayName" | "readyToPlay">[]
@@ -120,14 +143,24 @@ export function isEchoEvent(
   nowMs: number
 ): boolean {
   if (!applied) return false;
-  if (nowMs - applied.appliedAtMs > ECHO_SUPPRESSION_MS) return false;
+  const age = nowMs - applied.appliedAtMs;
+  if (age > ECHO_SUPPRESSION_MS) return false;
 
   if (eventName === "play" && applied.isPlaying) return true;
   if (eventName === "pause" && !applied.isPlaying) return true;
+  // HLS/video players briefly emit a transient pause during a programmatic seek or autoplay attempt.
+  if (
+    eventName === "pause" &&
+    applied.isPlaying &&
+    applied.hadSeek &&
+    age <= SEEK_PAUSE_SUPPRESSION_MS
+  ) {
+    return true;
+  }
   if (
     eventName === "seeked" &&
     typeof eventTime === "number" &&
-    Math.abs(eventTime - applied.targetTime) <= 2.5
+    Math.abs(eventTime - applied.targetTime) <= 3.0
   ) {
     return true;
   }

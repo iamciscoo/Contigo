@@ -142,9 +142,21 @@ export interface PartyParticipant {
   clientId: string;
   displayName: string;
   isHost: boolean;
+  isAdmin: boolean;
+  controlRequested: boolean;
   readyToPlay: boolean;
   lastSeenAt: string;
 }
+
+export type PartyStateAction =
+  | "play"
+  | "unready"
+  | "force_start"
+  | "pause"
+  | "seek"
+  | "media";
+
+export type PartyPermissionAction = "request" | "grant" | "revoke" | "dismiss";
 
 export interface PartyMessage {
   id: number;

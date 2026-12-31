@@ -10,12 +10,16 @@ import {
   CheckCircle,
   Circle,
   Copy,
+  Crown,
   FastForward,
+  HandWaving,
+  LockSimple,
   MagnifyingGlass,
   MonitorPlay,
   Pause,
   Play,
   Rewind,
+  ShieldCheck,
   SpeakerHigh,
   SpeakerSlash,
   WarningCircle,
@@ -62,16 +66,24 @@ export function WatchPartyRoom({
     driftSec,
     mutedForAutoplay,
     playerError,
+    permissionNotice,
     readyGate,
     amIReady,
+    isHost,
+    isAdmin,
+    canControl,
+    controlRequested,
     sendPlaybackAction,
     changeMedia,
+    managePermission,
     sendChatMessage,
     forceResync,
     unmutePlayer,
   } = usePartySync(code, iframeRef, initialSnapshot);
 
-  const [copied, setCopied] = useState(false);
+  const [copiedLink, setCopiedLink] = useState(false);
+  const [copiedCode, setCopiedCode] = useState(false);
+  const [requestingControl, setRequestingControl] = useState(false);
   const [scrubbing, setScrubbing] = useState<number | null>(null);
   const [tvDetails, setTvDetails] = useState<MediaDetails | null>(null);
   const [episodes, setEpisodes] = useState<EpisodeItem[]>([]);
@@ -184,10 +196,30 @@ export function WatchPartyRoom({
     const shareUrl = `${window.location.origin}/party/${code}`;
     try {
       await navigator.clipboard.writeText(shareUrl);
-      setCopied(true);
-      setTimeout(() => setCopied(false), 2000);
+      setCopiedLink(true);
+      setTimeout(() => setCopiedLink(false), 2000);
     } catch {
       // Ignore if clipboard unavailable.
+    }
+  }
+
+  async function copyRoomCode() {
+    try {
+      await navigator.clipboard.writeText(code);
+      setCopiedCode(true);
+      setTimeout(() => setCopiedCode(false), 2000);
+    } catch {
+      // Ignore if clipboard unavailable.
+    }
+  }
+
+  async function handleRequestControl() {
+    if (requestingControl || controlRequested || canControl) return;
+    setRequestingControl(true);
+    try {
+      await managePermission("request");
+    } finally {
+      setRequestingControl(false);
     }
   }
 
@@ -283,14 +315,18 @@ export function WatchPartyRoom({
 
   const displayedTime = scrubbing ?? localTime;
   const effectiveDuration = Math.max(duration, party.durationSec, displayedTime);
-  const inSync = !party.started || Math.abs(driftSec) <= 1.5;
+  const inSync = !party.started || Math.abs(driftSec) <= 2.2;
+  const progressPct =
+    effectiveDuration > 0
+      ? Math.min(100, Math.max(0, (displayedTime / effectiveDuration) * 100))
+      : 0;
 
   return (
     <AppShell showBack ambientBackdropPath={party.backdropPath}>
       <div className="mx-auto max-w-[1520px] space-y-5 px-4 pb-6 sm:px-6 lg:px-12">
         {/* Room Header with generous breathing room */}
-        <div className="glass-panel flex flex-wrap items-center justify-between gap-3.5 rounded-2xl px-5 py-3.5">
-          <div className="flex min-w-0 flex-wrap items-center gap-2.5">
+        <div className="glass-panel flex flex-wrap items-center justify-between gap-3.5 rounded-2xl px-4 py-3.5 sm:px-5">
+          <div className="flex min-w-0 flex-wrap items-center gap-2">
             <h1 className="truncate text-base font-bold tracking-tight text-white sm:text-lg">
               {party.title}
               {party.mediaType === "tv" && (
@@ -300,9 +336,30 @@ export function WatchPartyRoom({
                 </span>
               )}
             </h1>
-            <span className="rounded-full bg-[#FF5C93]/15 px-3 py-1 font-mono text-[11px] font-bold tracking-wider text-[#FF5C93]">
-              ROOM {party.code}
-            </span>
+
+            {/* Copyable room code pill right beside the code */}
+            <button
+              type="button"
+              onClick={copyRoomCode}
+              aria-label={`Copy room code ${party.code}`}
+              title="Copy room code"
+              className="btn-tactile inline-flex items-center gap-1.5 rounded-full border border-[#FF5C93]/35 bg-[#FF5C93]/15 py-1 pl-3 pr-2.5 font-mono text-[11px] font-bold tracking-wider text-[#FF5C93] hover:bg-[#FF5C93]/25"
+            >
+              <span>ROOM {party.code}</span>
+              <span className="inline-flex h-4 w-4 items-center justify-center rounded-full bg-[#FF5C93]/20 text-[#ffb3cd]">
+                {copiedCode ? (
+                  <Check size={10} weight="bold" />
+                ) : (
+                  <Copy size={10} weight="bold" />
+                )}
+              </span>
+              {copiedCode && (
+                <span className="font-sans text-[10px] font-semibold tracking-normal text-[#ffb3cd]">
+                  Copied
+                </span>
+              )}
+            </button>
+
             <span
               className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-[11px] font-semibold ${
                 !party.started
@@ -323,6 +380,38 @@ export function WatchPartyRoom({
                   ? "In Sync"
                   : `Drift ${driftSec > 0 ? "+" : ""}${driftSec.toFixed(1)}s`}
             </span>
+
+            <span
+              className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-semibold ${
+                isHost
+                  ? "bg-amber-400/15 text-amber-200"
+                  : isAdmin
+                    ? "bg-[#FF5C93]/15 text-[#ffb3cd]"
+                    : "bg-white/[0.07] text-white/70"
+              }`}
+            >
+              {isHost ? (
+                <>
+                  <Crown size={12} weight="fill" className="text-amber-300" />
+                  <span>Host</span>
+                </>
+              ) : isAdmin ? (
+                <>
+                  <ShieldCheck
+                    size={12}
+                    weight="fill"
+                    className="text-[#FF5C93]"
+                  />
+                  <span>Admin</span>
+                </>
+              ) : (
+                <>
+                  <LockSimple size={11} weight="bold" />
+                  <span>Viewer</span>
+                </>
+              )}
+            </span>
+
             <span className="hidden rounded-full bg-white/[0.06] px-3 py-1 text-[11px] text-white/60 sm:inline-block">
               {transport === "appwrite"
                 ? "Appwrite Realtime"
@@ -334,7 +423,7 @@ export function WatchPartyRoom({
             </span>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2.5">
+          <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
               onClick={switchToSolo}
@@ -344,28 +433,41 @@ export function WatchPartyRoom({
               <span>Watch Solo</span>
             </button>
 
-            <button
-              type="button"
-              onClick={() => setSwitchOpen((v) => !v)}
-              className="btn-tactile inline-flex h-9 items-center gap-1.5 rounded-full border border-white/15 bg-white/[0.07] px-3.5 text-xs font-semibold text-white hover:bg-white/14"
-            >
-              <MagnifyingGlass size={14} weight="bold" />
-              <span>Change Title</span>
-            </button>
+            {canControl && (
+              <button
+                type="button"
+                onClick={() => setSwitchOpen((v) => !v)}
+                className="btn-tactile inline-flex h-9 items-center gap-1.5 rounded-full border border-white/15 bg-white/[0.07] px-3.5 text-xs font-semibold text-white hover:bg-white/14"
+              >
+                <MagnifyingGlass size={14} weight="bold" />
+                <span>Change Title</span>
+              </button>
+            )}
 
             <button
               type="button"
               onClick={copyInviteLink}
               className="btn-tactile inline-flex h-9 items-center gap-1.5 rounded-full bg-white px-4 text-xs font-bold text-[#07070b] hover:bg-white/90"
             >
-              {copied ? <Check size={14} weight="bold" /> : <Copy size={14} />}
-              <span>{copied ? "Link Copied" : "Copy Invite Link"}</span>
+              {copiedLink ? (
+                <Check size={14} weight="bold" />
+              ) : (
+                <Copy size={14} />
+              )}
+              <span>{copiedLink ? "Link Copied" : "Copy Invite Link"}</span>
             </button>
           </div>
         </div>
 
-        {/* Inline Title Switcher */}
-        {switchOpen && (
+        {permissionNotice && (
+          <div className="popover-enter flex items-center gap-2.5 rounded-2xl border border-[#FF5C93]/35 bg-[#FF5C93]/14 px-4 py-2.5 text-xs font-medium text-[#ffb3cd]">
+            <LockSimple size={15} weight="fill" className="shrink-0 text-[#FF5C93]" />
+            <span>{permissionNotice}</span>
+          </div>
+        )}
+
+        {/* Inline Title Switcher (Host & Admins only) */}
+        {switchOpen && canControl && (
           <div className="popover-enter glass-panel origin-top space-y-4 rounded-3xl border-[#FF5C93]/30 p-5">
             <div className="flex flex-wrap items-center gap-2">
               <input
@@ -376,12 +478,12 @@ export function WatchPartyRoom({
                   if (e.key === "Enter") searchSwitchTitles();
                 }}
                 placeholder="Search TMDB movie or series to load for everyone..."
-                className="h-10 min-w-[220px] flex-1 rounded-full border border-white/15 bg-black/40 px-4 text-xs text-white placeholder:text-white/45 focus:border-white/40 focus:outline-none"
+                className="h-10 min-w-0 flex-1 rounded-full border border-white/15 bg-black/40 px-4 text-base text-white placeholder:text-white/45 focus:border-white/40 focus:outline-none sm:text-xs"
               />
               <button
                 type="button"
                 onClick={searchSwitchTitles}
-                className="btn-tactile h-10 rounded-full bg-white px-5 text-xs font-bold text-[#07070b]"
+                className="btn-tactile h-10 shrink-0 rounded-full bg-white px-5 text-xs font-bold text-[#07070b]"
               >
                 Search
               </button>
@@ -442,7 +544,7 @@ export function WatchPartyRoom({
                 placeholder="TMDB ID"
                 value={manualTmdbId}
                 onChange={(e) => setManualTmdbId(e.target.value)}
-                className="h-9 w-28 rounded-full border border-white/15 bg-[#12101a] px-3 text-white"
+                className="h-9 w-28 rounded-full border border-white/15 bg-[#12101a] px-3 text-base text-white sm:text-xs"
               />
               <button
                 type="button"
@@ -476,7 +578,7 @@ export function WatchPartyRoom({
                 ref={iframeRef}
                 src={embedUrl}
                 title={party.title}
-                className="aspect-video w-full min-h-[340px] border-0 lg:min-h-[540px] xl:min-h-[580px]"
+                className="aspect-video w-full min-h-[220px] border-0 sm:min-h-[340px] lg:min-h-[540px] xl:min-h-[580px]"
                 allow="autoplay; fullscreen; picture-in-picture; encrypted-media"
                 allowFullScreen
               />
@@ -502,15 +604,17 @@ export function WatchPartyRoom({
                 <div className="flex flex-wrap items-center justify-between gap-2 border-t border-amber-400/30 bg-amber-950/80 px-4 py-2.5 text-xs text-amber-100">
                   <span>
                     This title is not indexed on BeamCube yet (it may be
-                    unreleased). Switch to an available movie or series.
+                    unreleased). {canControl ? "Switch to an available movie or series." : "Ask the room host to switch titles."}
                   </span>
-                  <button
-                    type="button"
-                    onClick={() => setSwitchOpen(true)}
-                    className="btn-tactile rounded-full bg-white px-3.5 py-1 text-[11px] font-bold text-[#07070b]"
-                  >
-                    Change Title
-                  </button>
+                  {canControl && (
+                    <button
+                      type="button"
+                      onClick={() => setSwitchOpen(true)}
+                      className="btn-tactile rounded-full bg-white px-3.5 py-1 text-[11px] font-bold text-[#07070b]"
+                    >
+                      Change Title
+                    </button>
+                  )}
                 </div>
               )}
             </div>
@@ -530,44 +634,60 @@ export function WatchPartyRoom({
                     </p>
                   </div>
 
-                  <button
-                    type="button"
-                    disabled={actionBusy}
-                    onClick={handlePrimaryButton}
-                    className={`btn-tactile inline-flex h-12 shrink-0 items-center gap-2.5 whitespace-nowrap rounded-full px-6 text-sm font-bold shadow-lg ${
-                      amIReady
-                        ? "border border-[#FF5C93]/50 bg-[#FF5C93]/18 text-[#ffb3cd] hover:bg-[#FF5C93]/25"
-                        : "sync-pulse bg-white text-[#07070b] hover:bg-white/90"
-                    }`}
-                  >
-                    <span
-                      className={`state-label inline-flex items-center gap-2 ${
-                        actionBusy ? "state-label-blur" : ""
+                  <div className="flex flex-wrap items-center gap-2.5">
+                    <button
+                      type="button"
+                      disabled={actionBusy}
+                      onClick={handlePrimaryButton}
+                      className={`btn-tactile inline-flex h-12 shrink-0 items-center gap-2.5 whitespace-nowrap rounded-full px-6 text-sm font-bold shadow-lg ${
+                        amIReady
+                          ? "border border-[#FF5C93]/50 bg-[#FF5C93]/18 text-[#ffb3cd] hover:bg-[#FF5C93]/25"
+                          : "sync-pulse bg-white text-[#07070b] hover:bg-white/90"
                       }`}
                     >
-                      {amIReady ? (
-                        <>
-                          <CheckCircle
-                            size={18}
-                            weight="fill"
-                            className="text-[#FF5C93]"
-                          />
-                          <span>
-                            Ready ({readyGate.readyCount}/
-                            {Math.max(1, readyGate.total)}) · Cancel
-                          </span>
-                        </>
-                      ) : (
-                        <>
-                          <Play size={17} weight="fill" />
-                          <span>
-                            Press Play ({readyGate.readyCount}/
-                            {Math.max(1, readyGate.total)})
-                          </span>
-                        </>
-                      )}
-                    </span>
-                  </button>
+                      <span
+                        className={`state-label inline-flex items-center gap-2 ${
+                          actionBusy ? "state-label-blur" : ""
+                        }`}
+                      >
+                        {amIReady ? (
+                          <>
+                            <CheckCircle
+                              size={18}
+                              weight="fill"
+                              className="text-[#FF5C93]"
+                            />
+                            <span>
+                              Ready ({readyGate.readyCount}/
+                              {Math.max(1, readyGate.total)}) · Cancel
+                            </span>
+                          </>
+                        ) : (
+                          <>
+                            <Play size={17} weight="fill" />
+                            <span>
+                              Press Play ({readyGate.readyCount}/
+                              {Math.max(1, readyGate.total)})
+                            </span>
+                          </>
+                        )}
+                      </span>
+                    </button>
+
+                    {canControl && readyGate.total > 1 && (
+                      <button
+                        type="button"
+                        disabled={actionBusy}
+                        onClick={() =>
+                          sendPlaybackAction("force_start", party.positionSec)
+                        }
+                        className="btn-tactile inline-flex h-12 items-center gap-2 rounded-full border border-white/18 bg-white/[0.08] px-4 text-xs font-semibold text-white hover:bg-white/15"
+                      >
+                        <Play size={14} weight="fill" className="text-[#FF5C93]" />
+                        <span>Start Now</span>
+                      </button>
+                    )}
+                  </div>
                 </div>
 
                 {/* Per-viewer ready pills */}
@@ -601,54 +721,90 @@ export function WatchPartyRoom({
             ) : (
               <div className="glass-panel space-y-4 rounded-3xl p-5 sm:p-6">
                 <div className="flex flex-wrap items-center justify-between gap-3.5">
-                  <div className="flex flex-wrap items-center gap-2.5">
-                    <button
-                      type="button"
-                      disabled={actionBusy}
-                      onClick={handlePrimaryButton}
-                      className="btn-tactile inline-flex h-11 items-center gap-2 rounded-full bg-white px-5 text-xs font-bold text-[#07070b] hover:bg-white/90"
-                    >
-                      <span
-                        className={`state-label inline-flex items-center gap-2 ${
-                          actionBusy ? "state-label-blur" : ""
+                  {canControl ? (
+                    <div className="flex flex-wrap items-center gap-2.5">
+                      <button
+                        type="button"
+                        disabled={actionBusy}
+                        onClick={handlePrimaryButton}
+                        className="btn-tactile inline-flex h-11 items-center gap-2 rounded-full bg-white px-5 text-xs font-bold text-[#07070b] hover:bg-white/90"
+                      >
+                        <span
+                          className={`state-label inline-flex items-center gap-2 ${
+                            actionBusy ? "state-label-blur" : ""
+                          }`}
+                        >
+                          {party.isPlaying ? (
+                            <>
+                              <Pause size={16} weight="fill" />
+                              <span>Pause for Everyone</span>
+                            </>
+                          ) : (
+                            <>
+                              <Play size={16} weight="fill" />
+                              <span>Resume for Everyone</span>
+                            </>
+                          )}
+                        </span>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() =>
+                          sendPlaybackAction(
+                            "seek",
+                            Math.max(0, localTime - 10)
+                          )
+                        }
+                        aria-label="Rewind 10 seconds for everyone"
+                        className="btn-tactile inline-flex h-10 items-center gap-1 rounded-full bg-white/[0.08] px-3.5 text-xs font-semibold text-white hover:bg-white/15"
+                      >
+                        <Rewind size={14} weight="fill" />
+                        <span>-10s</span>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() =>
+                          sendPlaybackAction("seek", localTime + 10)
+                        }
+                        aria-label="Forward 10 seconds for everyone"
+                        className="btn-tactile inline-flex h-10 items-center gap-1 rounded-full bg-white/[0.08] px-3.5 text-xs font-semibold text-white hover:bg-white/15"
+                      >
+                        <span>+10s</span>
+                        <FastForward size={14} weight="fill" />
+                      </button>
+                    </div>
+                  ) : (
+                    <div className="flex flex-wrap items-center gap-2.5">
+                      <span className="inline-flex items-center gap-2 rounded-full border border-white/12 bg-white/[0.05] px-3.5 py-2 text-xs font-medium text-white/80">
+                        <LockSimple
+                          size={14}
+                          weight="fill"
+                          className="text-[#FF5C93]"
+                        />
+                        <span>Managed by {party.hostName}</span>
+                      </span>
+
+                      <button
+                        type="button"
+                        disabled={requestingControl || controlRequested}
+                        onClick={handleRequestControl}
+                        className={`btn-tactile inline-flex h-10 items-center gap-1.5 rounded-full px-4 text-xs font-semibold ${
+                          controlRequested
+                            ? "border border-[#FF5C93]/40 bg-[#FF5C93]/15 text-[#ffb3cd]"
+                            : "bg-white text-[#07070b] hover:bg-white/90"
                         }`}
                       >
-                        {party.isPlaying ? (
-                          <>
-                            <Pause size={16} weight="fill" />
-                            <span>Pause for Everyone</span>
-                          </>
-                        ) : (
-                          <>
-                            <Play size={16} weight="fill" />
-                            <span>Resume for Everyone</span>
-                          </>
-                        )}
-                      </span>
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={() =>
-                        sendPlaybackAction("seek", Math.max(0, localTime - 10))
-                      }
-                      aria-label="Rewind 10 seconds for everyone"
-                      className="btn-tactile inline-flex h-10 items-center gap-1 rounded-full bg-white/[0.08] px-3.5 text-xs font-semibold text-white hover:bg-white/15"
-                    >
-                      <Rewind size={14} weight="fill" />
-                      <span>-10s</span>
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={() => sendPlaybackAction("seek", localTime + 10)}
-                      aria-label="Forward 10 seconds for everyone"
-                      className="btn-tactile inline-flex h-10 items-center gap-1 rounded-full bg-white/[0.08] px-3.5 text-xs font-semibold text-white hover:bg-white/15"
-                    >
-                      <span>+10s</span>
-                      <FastForward size={14} weight="fill" />
-                    </button>
-                  </div>
+                        <HandWaving size={15} weight="fill" />
+                        <span>
+                          {controlRequested
+                            ? "Waiting for Host Approval..."
+                            : "Request Control"}
+                        </span>
+                      </button>
+                    </div>
+                  )}
 
                   <div className="flex items-center gap-2">
                     <button
@@ -665,38 +821,52 @@ export function WatchPartyRoom({
                       className="btn-tactile inline-flex h-9 items-center gap-1.5 rounded-full border border-[#FF5C93]/40 bg-[#FF5C93]/12 px-3.5 text-xs font-semibold text-[#FF5C93] hover:bg-[#FF5C93]/20"
                     >
                       <ArrowsClockwise size={14} />
-                      <span>Force Sync</span>
+                      <span>{canControl ? "Force Sync" : "Sync to Room"}</span>
                     </button>
                   </div>
                 </div>
 
-                {/* Shared Timeline */}
+                {/* Shared Timeline (interactive for Host & Admins, smooth read-only progress bar for Viewers) */}
                 <div className="space-y-2 pt-1">
-                  <input
-                    type="range"
-                    min={0}
-                    max={Math.max(1, Math.floor(effectiveDuration))}
-                    value={Math.floor(displayedTime)}
-                    aria-label="Seek watch party timeline"
-                    onChange={(e) => setScrubbing(Number(e.target.value))}
-                    onMouseUp={(e) => {
-                      const target = Number(e.currentTarget.value);
-                      setScrubbing(null);
-                      sendPlaybackAction("seek", target);
-                    }}
-                    onTouchEnd={(e) => {
-                      const target = Number(e.currentTarget.value);
-                      setScrubbing(null);
-                      sendPlaybackAction("seek", target);
-                    }}
-                    className="h-2 w-full cursor-pointer accent-[#FF5C93]"
-                  />
+                  {canControl ? (
+                    <input
+                      type="range"
+                      min={0}
+                      max={Math.max(1, Math.floor(effectiveDuration))}
+                      value={Math.floor(displayedTime)}
+                      aria-label="Seek watch party timeline"
+                      onChange={(e) => setScrubbing(Number(e.target.value))}
+                      onMouseUp={(e) => {
+                        const target = Number(e.currentTarget.value);
+                        setScrubbing(null);
+                        sendPlaybackAction("seek", target);
+                      }}
+                      onTouchEnd={(e) => {
+                        const target = Number(e.currentTarget.value);
+                        setScrubbing(null);
+                        sendPlaybackAction("seek", target);
+                      }}
+                      className="h-2 w-full cursor-pointer accent-[#FF5C93]"
+                    />
+                  ) : (
+                    <div
+                      aria-label="Watch party progress"
+                      className="h-2 w-full overflow-hidden rounded-full bg-white/15"
+                    >
+                      <div
+                        className="h-full rounded-full bg-[#FF5C93] transition-[width] duration-300"
+                        style={{ width: `${progressPct}%` }}
+                      />
+                    </div>
+                  )}
                   <div className="flex items-center justify-between font-mono text-[11px] text-white/55">
                     <span>{formatClock(displayedTime)}</span>
                     <span>
                       {playerReady
-                        ? localIsPlaying
-                          ? "Playing in sync"
+                        ? party.isPlaying
+                          ? localIsPlaying
+                            ? "Playing in sync"
+                            : "Catching up to room..."
                           : "Paused together"
                         : "Syncing player..."}
                     </span>
@@ -710,8 +880,8 @@ export function WatchPartyRoom({
               </div>
             )}
 
-            {/* Series Episode Switcher */}
-            {party.mediaType === "tv" && (
+            {/* Series Episode Switcher (Host & Admins only) */}
+            {party.mediaType === "tv" && canControl && (
               <div className="glass-panel space-y-4 rounded-3xl p-5 sm:p-6">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <h2 className="text-sm font-semibold text-white">
@@ -724,7 +894,7 @@ export function WatchPartyRoom({
                       min={1}
                       value={manualSeason}
                       onChange={(e) => setManualSeason(e.target.value)}
-                      className="h-8 w-14 rounded-full border border-white/15 bg-black/40 px-2.5 text-center text-white"
+                      className="h-8 w-16 rounded-full border border-white/15 bg-black/40 px-2.5 text-center text-base text-white sm:w-14 sm:text-xs"
                     />
                     <label className="text-white/55">E</label>
                     <input
@@ -732,7 +902,7 @@ export function WatchPartyRoom({
                       min={1}
                       value={manualEpisode}
                       onChange={(e) => setManualEpisode(e.target.value)}
-                      className="h-8 w-14 rounded-full border border-white/15 bg-black/40 px-2.5 text-center text-white"
+                      className="h-8 w-16 rounded-full border border-white/15 bg-black/40 px-2.5 text-center text-base text-white sm:w-14 sm:text-xs"
                     />
                     <button
                       type="button"
@@ -854,6 +1024,8 @@ export function WatchPartyRoom({
             messages={messages}
             currentClientId={sessionId || profile.clientId}
             partyStarted={party.started}
+            isHost={isHost}
+            onManagePermission={managePermission}
             onSendMessage={sendChatMessage}
           />
         </div>

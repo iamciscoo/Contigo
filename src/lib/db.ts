@@ -194,10 +194,13 @@ export function mapPartyRow(row: Record<string, unknown>): PartyState {
 export function mapParticipantRow(
   row: Record<string, unknown>
 ): PartyParticipant {
+  const isHost = Boolean(row.is_host);
   return {
     clientId: String(row.client_id),
     displayName: String(row.display_name),
-    isHost: Boolean(row.is_host),
+    isHost,
+    isAdmin: isHost || Boolean(row.is_admin),
+    controlRequested: Boolean(row.control_requested),
     readyToPlay: Boolean(row.ready_to_play),
     lastSeenAt: new Date(String(row.last_seen_at)).toISOString(),
   };
@@ -251,11 +254,11 @@ export async function getActiveParticipants(
 ): Promise<PartyParticipant[]> {
   const pool = getPool();
   const res = await pool.query(
-    `SELECT client_id, display_name, is_host, ready_to_play, last_seen_at
+    `SELECT client_id, display_name, is_host, is_admin, control_requested, ready_to_play, last_seen_at
      FROM public.party_participants
      WHERE party_code = $1
-       AND last_seen_at > now() - interval '45 seconds'
-     ORDER BY is_host DESC, last_seen_at DESC`,
+       AND last_seen_at > now() - interval '60 seconds'
+     ORDER BY is_host DESC, is_admin DESC, last_seen_at DESC`,
     [normalizeRoomCode(code)]
   );
   return res.rows.map(mapParticipantRow);

@@ -76,7 +76,7 @@ export default function SettingsPage() {
               onChange={(e) =>
                 setProfile((p) => ({ ...p, displayName: e.target.value }))
               }
-              className="h-11 w-full rounded-full border border-white/15 bg-black/40 px-4 text-sm text-white focus:border-white/40 focus:outline-none"
+              className="h-11 w-full rounded-full border border-white/15 bg-black/40 px-4 text-base text-white focus:border-white/40 focus:outline-none sm:text-sm"
             />
           </div>
 

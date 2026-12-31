@@ -7,12 +7,14 @@ import {
   BEAMCUBE_ORIGIN,
 } from "../beamcube.ts";
 import {
+  canControlRoom,
   computeExpectedTime,
   computeServerOffsetMs,
   computeSyncCommands,
   evaluateReadyGate,
   formatClock,
   isEchoEvent,
+  isRoomHost,
   shouldAcceptRevision,
 } from "../sync.ts";
 
@@ -176,17 +178,43 @@ describe("Watch Party ready-check and sync engine", () => {
     ]);
   });
 
-  it("suppresses echoed events shortly after applying a remote command", () => {
-    const applied = {
+  it("suppresses echoed events and transient HLS seek-pauses after remote commands", () => {
+    const appliedPause = {
       isPlaying: false,
       targetTime: 90,
       appliedAtMs: 5000,
       revision: 3,
+      hadSeek: true,
     };
-    assert.equal(isEchoEvent("pause", 90.2, applied, 5500), true);
-    assert.equal(isEchoEvent("seeked", 90.4, applied, 5500), true);
-    assert.equal(isEchoEvent("play", 90.2, applied, 5500), false);
-    assert.equal(isEchoEvent("pause", 90.2, applied, 7500), false);
+    assert.equal(isEchoEvent("pause", 90.2, appliedPause, 5500), true);
+    assert.equal(isEchoEvent("seeked", 90.4, appliedPause, 5500), true);
+    assert.equal(isEchoEvent("play", 90.2, appliedPause, 5500), false);
+    assert.equal(isEchoEvent("pause", 90.2, appliedPause, 8200), false);
+
+    // Transient pause fired by HLS buffer immediately after programmatic seek+play is suppressed.
+    const appliedPlaySeek = {
+      isPlaying: true,
+      targetTime: 202,
+      appliedAtMs: 10_000,
+      revision: 4,
+      hadSeek: true,
+    };
+    assert.equal(isEchoEvent("pause", 202, appliedPlaySeek, 10_800), true);
+    assert.equal(isEchoEvent("pause", 202, appliedPlaySeek, 12_000), false);
+  });
+
+  it("enforces host and granted admin room control permissions", () => {
+    const members = [
+      { clientId: "host-1", isHost: true, isAdmin: true },
+      { clientId: "co-admin", isHost: false, isAdmin: true },
+      { clientId: "viewer-1", isHost: false, isAdmin: false },
+    ];
+    assert.equal(isRoomHost("host-1", "host-1"), true);
+    assert.equal(isRoomHost("host-1", "co-admin"), false);
+    assert.equal(canControlRoom("host-1", members, "host-1"), true);
+    assert.equal(canControlRoom("host-1", members, "co-admin"), true);
+    assert.equal(canControlRoom("host-1", members, "viewer-1"), false);
+    assert.equal(canControlRoom("host-1", members, "stranger"), false);
   });
 
   it("computes NTP-style offset, revision ordering, and clock formatting", () => {

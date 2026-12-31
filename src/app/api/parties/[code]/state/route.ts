@@ -3,7 +3,7 @@ import { checkBeamCubeAvailability } from "@/lib/beamcube";
 import { normalizeRoomCode } from "@/lib/db";
 import { isStorageConfigured, updatePartyState } from "@/lib/store";
 import { getMediaDetails, isTmdbConfigured } from "@/lib/tmdb";
-import type { MediaType } from "@/lib/types";
+import type { MediaType, PartyStateAction } from "@/lib/types";
 
 export async function POST(
   request: Request,
@@ -30,7 +30,11 @@ export async function POST(
   }
 
   const action = String(body.action ?? "");
-  if (!["play", "unready", "pause", "seek", "media"].includes(action)) {
+  if (
+    !["play", "unready", "force_start", "pause", "seek", "media"].includes(
+      action
+    )
+  ) {
     return NextResponse.json({ error: "Unsupported action" }, { status: 400 });
   }
 
@@ -103,7 +107,7 @@ export async function POST(
   try {
     const result = await updatePartyState({
       code,
-      action: action as "play" | "unready" | "pause" | "seek" | "media",
+      action: action as PartyStateAction,
       clientId,
       progressClientId,
       displayName,
@@ -117,6 +121,19 @@ export async function POST(
       return NextResponse.json(
         { error: "Watch party not found" },
         { status: 404 }
+      );
+    }
+
+    if (result.forbidden) {
+      return NextResponse.json(
+        {
+          error:
+            "Only the host or room admins can control playback. Request admin control first.",
+          party: result.party,
+          participants: result.participants,
+          serverNowMs: result.serverNowMs,
+        },
+        { status: 403 }
       );
     }
 
