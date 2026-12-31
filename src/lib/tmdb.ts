@@ -95,6 +95,7 @@ async function tmdbFetch<T>(
 
   const res = await fetch(url.toString(), {
     headers,
+    signal: AbortSignal.timeout(7000),
     next: { revalidate: revalidateSec },
   });
 
@@ -154,11 +155,18 @@ export async function getHomeCatalog(): Promise<HomeCatalog> {
     };
   }
 
+  const empty = { results: [] as TmdbRawItem[] };
   const [trendingMoviesRes, trendingTvRes, popularMoviesRes, ...genreThumbs] =
     await Promise.all([
-      tmdbFetch<{ results: TmdbRawItem[] }>("/trending/movie/week"),
-      tmdbFetch<{ results: TmdbRawItem[] }>("/trending/tv/week"),
-      tmdbFetch<{ results: TmdbRawItem[] }>("/movie/popular"),
+      tmdbFetch<{ results: TmdbRawItem[] }>("/trending/movie/week").catch(
+        () => empty
+      ),
+      tmdbFetch<{ results: TmdbRawItem[] }>("/trending/tv/week").catch(
+        () => empty
+      ),
+      tmdbFetch<{ results: TmdbRawItem[] }>("/movie/popular").catch(
+        () => empty
+      ),
       ...FEATURED_CATEGORIES.map((cat) =>
         tmdbFetch<{ results: TmdbRawItem[] }>(
           "/discover/movie",
@@ -168,7 +176,7 @@ export async function getHomeCatalog(): Promise<HomeCatalog> {
             page: 1,
           },
           3600
-        ).catch(() => ({ results: [] as TmdbRawItem[] }))
+        ).catch(() => empty)
       ),
     ]);
 
