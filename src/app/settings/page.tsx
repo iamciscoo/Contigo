@@ -11,9 +11,11 @@ import {
 } from "@/lib/client-id";
 
 interface HealthState {
+  storageBackend?: "appwrite" | "postgres" | "none";
   databaseConfigured: boolean;
   databaseReachable: boolean;
   tmdbConfigured: boolean;
+  appwriteRealtimeConfigured?: boolean;
   supabaseRealtimeConfigured: boolean;
 }
 
@@ -110,7 +112,9 @@ export default function SettingsPage() {
               Save Profile
             </button>
             {saved && (
-              <span className="text-xs font-semibold text-[#FF5C93]">Saved</span>
+              <span className="text-xs font-semibold text-[#FF5C93]">
+                Saved
+              </span>
             )}
           </div>
         </form>
@@ -122,14 +126,22 @@ export default function SettingsPage() {
           {health ? (
             <ul className="space-y-2.5 text-xs">
               <StatusRow
-                label="PostgreSQL Database"
+                label={
+                  health.storageBackend === "appwrite"
+                    ? "Appwrite Database"
+                    : "PostgreSQL Database"
+                }
                 ok={health.databaseReachable}
                 detail={
-                  health.databaseReachable
-                    ? "Connected via DATABASE_URL"
-                    : health.databaseConfigured
-                      ? "Configured, but server unreachable (start Docker Desktop and run npm run db:up)"
-                      : "DATABASE_URL missing"
+                  health.storageBackend === "appwrite"
+                    ? health.databaseReachable
+                      ? "Connected to Appwrite Cloud Databases"
+                      : "Appwrite configured, but database not reachable (run npm run appwrite:setup)"
+                    : health.databaseReachable
+                      ? "Connected via DATABASE_URL"
+                      : health.databaseConfigured
+                        ? "Configured, but server unreachable (start Docker Desktop and run npm run db:up)"
+                        : "Set Appwrite credentials or DATABASE_URL"
                 }
               />
               <StatusRow
@@ -144,12 +156,16 @@ export default function SettingsPage() {
               <StatusRow
                 label="Realtime Sync Transport"
                 ok={
-                  health.supabaseRealtimeConfigured || health.databaseReachable
+                  Boolean(health.appwriteRealtimeConfigured) ||
+                  health.supabaseRealtimeConfigured ||
+                  health.databaseReachable
                 }
                 detail={
-                  health.supabaseRealtimeConfigured
-                    ? "Supabase Realtime Broadcast (Vercel ready)"
-                    : "Local Postgres LISTEN/NOTIFY SSE (add NEXT_PUBLIC_SUPABASE_* for Vercel)"
+                  health.appwriteRealtimeConfigured
+                    ? "Appwrite Realtime WebSockets (Appwrite Sites ready)"
+                    : health.supabaseRealtimeConfigured
+                      ? "Supabase Realtime Broadcast"
+                      : "Local Postgres LISTEN/NOTIFY SSE (add NEXT_PUBLIC_APPWRITE_* for Appwrite Cloud)"
                 }
               />
             </ul>

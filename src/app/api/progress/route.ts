@@ -1,13 +1,13 @@
 import { NextResponse } from "next/server";
 import {
-  getPool,
-  isDatabaseConfigured,
-  mapProgressRow,
-} from "@/lib/db";
+  getWatchProgress,
+  isStorageConfigured,
+  upsertWatchProgress,
+} from "@/lib/store";
 import type { MediaType } from "@/lib/types";
 
 export async function GET(request: Request) {
-  if (!isDatabaseConfigured()) {
+  if (!isStorageConfigured()) {
     return NextResponse.json({ configured: false, items: [] });
   }
 
@@ -18,18 +18,8 @@ export async function GET(request: Request) {
   }
 
   try {
-    const pool = getPool();
-    const res = await pool.query(
-      `SELECT * FROM public.watch_progress
-       WHERE client_id = $1
-       ORDER BY updated_at DESC
-       LIMIT 12`,
-      [clientId]
-    );
-    return NextResponse.json({
-      configured: true,
-      items: res.rows.map(mapProgressRow),
-    });
+    const items = await getWatchProgress(clientId);
+    return NextResponse.json({ configured: true, items });
   } catch (error) {
     return NextResponse.json(
       {
@@ -44,9 +34,9 @@ export async function GET(request: Request) {
 }
 
 export async function POST(request: Request) {
-  if (!isDatabaseConfigured()) {
+  if (!isStorageConfigured()) {
     return NextResponse.json(
-      { error: "DATABASE_URL is not configured." },
+      { error: "Storage backend is not configured." },
       { status: 503 }
     );
   }
@@ -79,37 +69,19 @@ export async function POST(request: Request) {
   }
 
   try {
-    const pool = getPool();
-    const res = await pool.query(
-      `INSERT INTO public.watch_progress (
-         client_id, media_type, tmdb_id, title, backdrop_path, poster_path,
-         season, episode, position_sec, duration_sec, updated_at
-       ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,now())
-       ON CONFLICT (client_id, media_type, tmdb_id)
-       DO UPDATE SET
-         title = excluded.title,
-         backdrop_path = coalesce(excluded.backdrop_path, public.watch_progress.backdrop_path),
-         poster_path = coalesce(excluded.poster_path, public.watch_progress.poster_path),
-         season = excluded.season,
-         episode = excluded.episode,
-         position_sec = excluded.position_sec,
-         duration_sec = CASE WHEN excluded.duration_sec > 0 THEN excluded.duration_sec ELSE public.watch_progress.duration_sec END,
-         updated_at = now()
-       RETURNING *`,
-      [
-        clientId,
-        mediaType,
-        tmdbId,
-        title,
-        backdropPath,
-        posterPath,
-        season,
-        episode,
-        positionSec,
-        durationSec,
-      ]
-    );
-    return NextResponse.json({ item: mapProgressRow(res.rows[0]) });
+    const item = await upsertWatchProgress({
+      clientId,
+      mediaType,
+      tmdbId,
+      title,
+      backdropPath,
+      posterPath,
+      season,
+      episode,
+      positionSec,
+      durationSec,
+    });
+    return NextResponse.json({ item });
   } catch (error) {
     return NextResponse.json(
       {

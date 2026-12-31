@@ -2,6 +2,7 @@
 
 import Image from "next/image";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   ArrowsClockwise,
@@ -11,6 +12,7 @@ import {
   Copy,
   FastForward,
   MagnifyingGlass,
+  MonitorPlay,
   Pause,
   Play,
   Rewind,
@@ -42,6 +44,7 @@ export function WatchPartyRoom({
   code,
   initialSnapshot,
 }: WatchPartyRoomProps) {
+  const router = useRouter();
   const iframeRef = useRef<HTMLIFrameElement | null>(null);
   const {
     party,
@@ -188,6 +191,28 @@ export function WatchPartyRoom({
     }
   }
 
+  function switchToSolo() {
+    if (!party) return;
+    const activeId = sessionId || profile.clientId;
+    if (activeId) {
+      fetch(
+        `/api/parties/${encodeURIComponent(code)}/presence?clientId=${encodeURIComponent(activeId)}`,
+        { method: "DELETE", keepalive: true }
+      ).catch(() => {});
+    }
+    const sec = Math.max(0, Math.floor(localTime || party.positionSec || 0));
+    const params = new URLSearchParams();
+    if (party.mediaType === "tv") {
+      params.set("s", String(party.season));
+      params.set("e", String(party.episode));
+    }
+    if (sec >= 1) {
+      params.set("t", String(sec));
+    }
+    const qs = params.toString();
+    router.push(`/watch/${party.mediaType}/${party.tmdbId}${qs ? `?${qs}` : ""}`);
+  }
+
   async function searchSwitchTitles() {
     if (!switchQuery.trim()) return;
     const res = await fetch(
@@ -262,9 +287,9 @@ export function WatchPartyRoom({
 
   return (
     <AppShell showBack ambientBackdropPath={party.backdropPath}>
-      <div className="mx-auto max-w-[1520px] space-y-3.5 px-4 sm:px-6 lg:px-12">
-        {/* Compact Single-Row Room Header */}
-        <div className="glass-panel flex flex-wrap items-center justify-between gap-3 rounded-2xl px-4 py-2.5">
+      <div className="mx-auto max-w-[1520px] space-y-5 px-4 pb-6 sm:px-6 lg:px-12">
+        {/* Room Header with generous breathing room */}
+        <div className="glass-panel flex flex-wrap items-center justify-between gap-3.5 rounded-2xl px-5 py-3.5">
           <div className="flex min-w-0 flex-wrap items-center gap-2.5">
             <h1 className="truncate text-base font-bold tracking-tight text-white sm:text-lg">
               {party.title}
@@ -275,11 +300,11 @@ export function WatchPartyRoom({
                 </span>
               )}
             </h1>
-            <span className="rounded-full bg-[#FF5C93]/15 px-2.5 py-0.5 font-mono text-[11px] font-bold tracking-wider text-[#FF5C93]">
+            <span className="rounded-full bg-[#FF5C93]/15 px-3 py-1 font-mono text-[11px] font-bold tracking-wider text-[#FF5C93]">
               ROOM {party.code}
             </span>
             <span
-              className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${
+              className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-[11px] font-semibold ${
                 !party.started
                   ? "bg-[#FF5C93]/12 text-[#ffb3cd]"
                   : inSync
@@ -298,16 +323,27 @@ export function WatchPartyRoom({
                   ? "In Sync"
                   : `Drift ${driftSec > 0 ? "+" : ""}${driftSec.toFixed(1)}s`}
             </span>
-            <span className="hidden rounded-full bg-white/[0.06] px-2.5 py-0.5 text-[11px] text-white/60 sm:inline-block">
-              {transport === "supabase"
-                ? "Supabase Realtime"
-                : transport === "sse"
-                  ? "Local Postgres SSE"
-                  : "Connecting..."}
+            <span className="hidden rounded-full bg-white/[0.06] px-3 py-1 text-[11px] text-white/60 sm:inline-block">
+              {transport === "appwrite"
+                ? "Appwrite Realtime"
+                : transport === "supabase"
+                  ? "Supabase Realtime"
+                  : transport === "sse"
+                    ? "Local Postgres SSE"
+                    : "Connecting..."}
             </span>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2.5">
+            <button
+              type="button"
+              onClick={switchToSolo}
+              className="btn-tactile inline-flex h-9 items-center gap-1.5 rounded-full border border-white/15 bg-white/[0.07] px-3.5 text-xs font-semibold text-white hover:bg-white/14"
+            >
+              <MonitorPlay size={14} weight="bold" className="text-[#FF5C93]" />
+              <span>Watch Solo</span>
+            </button>
+
             <button
               type="button"
               onClick={() => setSwitchOpen((v) => !v)}
@@ -431,16 +467,16 @@ export function WatchPartyRoom({
         )}
 
         {/* Main Cinema Stage + Live Party Chat */}
-        <div className="grid grid-cols-1 gap-4 xl:grid-cols-[1fr_340px]">
-          <div className="space-y-3.5">
-            {/* BeamCube Embedded Player sized to keep controls cleanly above the fold */}
+        <div className="grid grid-cols-1 gap-5 xl:grid-cols-[minmax(0,1fr)_360px]">
+          <div className="space-y-5">
+            {/* Full 16:9 BeamCube Player with guaranteed vertical headroom so internal Subtitles/Settings menus never clip */}
             <div className="relative overflow-hidden rounded-3xl border border-white/12 bg-black shadow-2xl shadow-black/60">
               <iframe
                 key={mediaKey}
                 ref={iframeRef}
                 src={embedUrl}
                 title={party.title}
-                className="aspect-video w-full border-0 xl:h-[min(57dvh,540px)] xl:aspect-auto"
+                className="aspect-video w-full min-h-[340px] border-0 lg:min-h-[540px] xl:min-h-[580px]"
                 allow="autoplay; fullscreen; picture-in-picture; encrypted-media"
                 allowFullScreen
               />
@@ -481,13 +517,13 @@ export function WatchPartyRoom({
 
             {/* Ready-Check Gate (before playback starts) OR Live Sync Controls (once started) */}
             {!party.started ? (
-              <div className="glass-panel rounded-3xl border-[#FF5C93]/25 p-5">
+              <div className="glass-panel rounded-3xl border-[#FF5C93]/25 p-5 sm:p-6">
                 <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
-                  <div>
+                  <div className="space-y-1">
                     <p className="text-sm font-bold text-white">
                       Everyone presses Play to start together
                     </p>
-                    <p className="mt-0.5 text-xs text-white/60">
+                    <p className="text-xs leading-relaxed text-white/60">
                       {readyGate.waitingNames.length > 0 && amIReady
                         ? `Waiting for ${readyGate.waitingNames.join(", ")} to press Play.`
                         : "Once all viewers in this room press Play, the video starts at the exact same moment."}
@@ -535,7 +571,7 @@ export function WatchPartyRoom({
                 </div>
 
                 {/* Per-viewer ready pills */}
-                <div className="mt-4 flex flex-wrap gap-2 border-t border-white/[0.08] pt-3.5">
+                <div className="mt-5 flex flex-wrap gap-2.5 border-t border-white/[0.08] pt-4">
                   {participants.map((p) => (
                     <span
                       key={p.clientId}
@@ -563,9 +599,9 @@ export function WatchPartyRoom({
                 </div>
               </div>
             ) : (
-              <div className="glass-panel space-y-3 rounded-3xl p-4 sm:p-5">
-                <div className="flex flex-wrap items-center justify-between gap-3">
-                  <div className="flex flex-wrap items-center gap-2">
+              <div className="glass-panel space-y-4 rounded-3xl p-5 sm:p-6">
+                <div className="flex flex-wrap items-center justify-between gap-3.5">
+                  <div className="flex flex-wrap items-center gap-2.5">
                     <button
                       type="button"
                       disabled={actionBusy}
@@ -635,7 +671,7 @@ export function WatchPartyRoom({
                 </div>
 
                 {/* Shared Timeline */}
-                <div className="space-y-1.5">
+                <div className="space-y-2 pt-1">
                   <input
                     type="range"
                     min={0}
@@ -676,7 +712,7 @@ export function WatchPartyRoom({
 
             {/* Series Episode Switcher */}
             {party.mediaType === "tv" && (
-              <div className="glass-panel space-y-3 rounded-3xl p-4 sm:p-5">
+              <div className="glass-panel space-y-4 rounded-3xl p-5 sm:p-6">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <h2 className="text-sm font-semibold text-white">
                     Synced Episode Selector

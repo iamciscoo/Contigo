@@ -1,19 +1,14 @@
 import { NextResponse } from "next/server";
-import {
-  getPool,
-  isDatabaseConfigured,
-  mapMessageRow,
-  normalizeRoomCode,
-  notifyPartyEvent,
-} from "@/lib/db";
+import { normalizeRoomCode } from "@/lib/db";
+import { createPartyMessage, isStorageConfigured } from "@/lib/store";
 
 export async function POST(
   request: Request,
   context: { params: Promise<{ code: string }> }
 ) {
-  if (!isDatabaseConfigured()) {
+  if (!isStorageConfigured()) {
     return NextResponse.json(
-      { error: "DATABASE_URL is not configured." },
+      { error: "Storage backend is not configured." },
       { status: 503 }
     );
   }
@@ -40,15 +35,12 @@ export async function POST(
   }
 
   try {
-    const pool = getPool();
-    const res = await pool.query(
-      `INSERT INTO public.party_messages (party_code, client_id, display_name, body, kind)
-       VALUES ($1, $2, $3, $4, 'chat')
-       RETURNING *`,
-      [code, clientId, displayName, text]
-    );
-    const message = mapMessageRow(res.rows[0]);
-    await notifyPartyEvent(code, { type: "message", message });
+    const message = await createPartyMessage({
+      code,
+      clientId,
+      displayName,
+      body: text,
+    });
     return NextResponse.json({ message }, { status: 201 });
   } catch (error) {
     return NextResponse.json(

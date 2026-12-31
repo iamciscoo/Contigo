@@ -1,28 +1,21 @@
 import { NextResponse } from "next/server";
-import { getPool, isDatabaseConfigured } from "@/lib/db";
+import { isAppwriteRealtimeConfigured } from "@/lib/appwrite-config";
+import { checkStorageHealth } from "@/lib/store";
 import { isSupabaseRealtimeConfigured } from "@/lib/supabase";
 import { isTmdbConfigured } from "@/lib/tmdb";
 
 export const dynamic = "force-dynamic";
 
 export async function GET() {
-  const databaseConfigured = isDatabaseConfigured();
-  let databaseReachable = false;
-
-  if (databaseConfigured) {
-    try {
-      await getPool().query("SELECT 1");
-      databaseReachable = true;
-    } catch {
-      databaseReachable = false;
-    }
-  }
+  const storage = await checkStorageHealth();
 
   return NextResponse.json({
-    ok: databaseReachable,
-    databaseConfigured,
-    databaseReachable,
+    ok: storage.reachable,
+    storageBackend: storage.backend,
+    databaseConfigured: storage.configured,
+    databaseReachable: storage.reachable,
     tmdbConfigured: isTmdbConfigured(),
+    appwriteRealtimeConfigured: isAppwriteRealtimeConfigured(),
     supabaseRealtimeConfigured: isSupabaseRealtimeConfigured(),
   });
 }

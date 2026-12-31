@@ -51,8 +51,8 @@ export function PartyChatPanel({
   }
 
   return (
-    <aside className="glass-panel flex h-[480px] flex-col overflow-hidden rounded-3xl xl:sticky xl:top-[84px] xl:h-[calc(100dvh-164px)] xl:min-h-[440px]">
-      <div className="border-b border-white/[0.08] p-4">
+    <aside className="glass-panel flex h-[500px] flex-col overflow-hidden rounded-3xl xl:sticky xl:top-[92px] xl:h-[min(720px,calc(100dvh-124px))] xl:min-h-[580px]">
+      <div className="border-b border-white/[0.08] p-5">
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2">
             <UsersThree size={17} weight="fill" className="text-[#FF5C93]" />
@@ -66,7 +66,7 @@ export function PartyChatPanel({
           </span>
         </div>
 
-        <div className="mt-3 flex flex-wrap gap-1.5">
+        <div className="mt-3.5 flex flex-wrap gap-2">
           {participants.map((p) => {
             const isMe = p.clientId === currentClientId;
             return (
@@ -103,7 +103,7 @@ export function PartyChatPanel({
 
       <div
         ref={scrollAreaRef}
-        className="flex-1 space-y-2.5 overflow-y-auto p-4"
+        className="flex-1 space-y-3 overflow-y-auto p-4"
       >
         {messages.length === 0 ? (
           <p className="py-8 text-center text-xs text-white/45">
@@ -151,7 +151,7 @@ export function PartyChatPanel({
 
       <form
         onSubmit={handleSubmit}
-        className="flex items-center gap-2 border-t border-white/[0.08] bg-black/30 p-3"
+        className="flex items-center gap-2.5 border-t border-white/[0.08] bg-black/30 p-3.5"
       >
         <input
           type="text"

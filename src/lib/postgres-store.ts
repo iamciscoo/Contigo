@@ -1,0 +1,566 @@
+import {
+  generateRoomCode,
+  getActiveParticipants,
+  getPool,
+  isDatabaseConfigured,
+  mapFavoriteRow,
+  mapMessageRow,
+  mapPartyRow,
+  mapProgressRow,
+  normalizeRoomCode,
+  notifyPartyEvent,
+} from "./db";
+import { evaluateReadyGate, formatClock } from "./sync";
+import type {
+  FavoriteItem,
+  MediaType,
+  PartyMessage,
+  PartyParticipant,
+  PartySnapshotResponse,
+  PartyState,
+  WatchProgressItem,
+} from "./types";
+
+export async function pgCheckHealth(): Promise<boolean> {
+  if (!isDatabaseConfigured()) return false;
+  try {
+    await getPool().query("SELECT 1");
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export async function pgCreateParty(input: {
+  mediaType: MediaType;
+  tmdbId: number;
+  title: string;
+  posterPath: string | null;
+  backdropPath: string | null;
+  season: number;
+  episode: number;
+  startPositionSec: number;
+  clientId: string;
+  displayName: string;
+}): Promise<{ party: PartyState; serverNowMs: number }> {
+  const serverNowMs = Date.now();
+  const pool = getPool();
+  let createdRow: Record<string, unknown> | null = null;
+
+  for (let attempt = 0; attempt < 5; attempt++) {
+    const code = generateRoomCode(6);
+    try {
+      const insert = await pool.query(
+        `INSERT INTO public.parties (
+          code, media_type, tmdb_id, title, poster_path, backdrop_path,
+          season, episode, started, is_playing, position_sec, duration_sec,
+          state_updated_at, revision, updated_by, host_client_id, host_name
+        ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,false,false,$9,0,$10,1,$11,$12,$13)
+        RETURNING *`,
+        [
+          code,
+          input.mediaType,
+          input.tmdbId,
+          input.title,
+          input.posterPath,
+          input.backdropPath,
+          input.season,
+          input.episode,
+          input.startPositionSec,
+          serverNowMs,
+          input.displayName,
+          input.clientId,
+          input.displayName,
+        ]
+      );
+      createdRow = insert.rows[0];
+      break;
+    } catch (err) {
+      const pgCode = (err as { code?: string })?.code;
+      if (pgCode !== "23505") throw err;
+    }
+  }
+
+  if (!createdRow) {
+    throw new Error("Could not allocate a unique party code.");
+  }
+
+  const party = mapPartyRow(createdRow);
+
+  await pool.query(
+    `INSERT INTO public.party_participants (party_code, client_id, display_name, is_host, ready_to_play, last_seen_at)
+     VALUES ($1, $2, $3, true, false, now())
+     ON CONFLICT (party_code, client_id)
+     DO UPDATE SET display_name = excluded.display_name, last_seen_at = now()`,
+    [party.code, input.clientId, input.displayName]
+  );
+
+  await pool.query(
+    `INSERT INTO public.party_messages (party_code, client_id, display_name, body, kind)
+     VALUES ($1, $2, $3, $4, 'system')`,
+    [
+      party.code,
+      input.clientId,
+      input.displayName,
+      `started the watch party for ${input.title}`,
+    ]
+  );
+
+  return { party, serverNowMs };
+}
+
+export async function pgGetPartySnapshot(
+  rawCode: string
+): Promise<PartySnapshotResponse | null> {
+  const code = normalizeRoomCode(rawCode);
+  if (!code) return null;
+
+  const pool = getPool();
+  const partyRes = await pool.query(
+    "SELECT * FROM public.parties WHERE code = $1",
+    [code]
+  );
+  if (partyRes.rowCount === 0) return null;
+
+  const [participants, messagesRes] = await Promise.all([
+    getActiveParticipants(code),
+    pool.query(
+      `SELECT * FROM (
+         SELECT * FROM public.party_messages
+         WHERE party_code = $1
+         ORDER BY id DESC
+         LIMIT 60
+       ) sub
+       ORDER BY id ASC`,
+      [code]
+    ),
+  ]);
+
+  return {
+    party: mapPartyRow(partyRes.rows[0]),
+    participants,
+    messages: messagesRes.rows.map(mapMessageRow),
+    serverNowMs: Date.now(),
+  };
+}
+
+export async function pgUpdatePartyState(input: {
+  code: string;
+  action: "play" | "unready" | "pause" | "seek" | "media";
+  clientId: string;
+  progressClientId: string;
+  displayName: string;
+  positionSec: number;
+  durationSec: number;
+  isPlaying: boolean;
+  media?: {
+    mediaType: MediaType;
+    tmdbId: number;
+    title: string;
+    posterPath: string | null;
+    backdropPath: string | null;
+    season: number;
+    episode: number;
+  };
+}): Promise<{
+  notFound?: boolean;
+  party?: PartyState;
+  participants?: PartyParticipant[];
+  systemMessage?: PartyMessage | null;
+  serverNowMs: number;
+}> {
+  const code = normalizeRoomCode(input.code);
+  const serverNowMs = Date.now();
+  const pool = getPool();
+
+  const existingRes = await pool.query(
+    "SELECT * FROM public.parties WHERE code = $1",
+    [code]
+  );
+  if (existingRes.rowCount === 0) {
+    return { notFound: true, serverNowMs };
+  }
+
+  const currentParty = mapPartyRow(existingRes.rows[0]);
+  let party = currentParty;
+  let participants: PartyParticipant[] | undefined;
+  let systemNote = "";
+  let broadcastActorId: string | undefined = input.clientId;
+
+  if (input.action === "media" && input.media) {
+    const m = input.media;
+    const res = await pool.query(
+      `UPDATE public.parties
+       SET media_type = $2, tmdb_id = $3, title = $4, poster_path = $5,
+           backdrop_path = $6, season = $7, episode = $8, started = false,
+           is_playing = false, position_sec = 0, duration_sec = 0,
+           state_updated_at = $9, revision = revision + 1, updated_by = $10
+       WHERE code = $1
+       RETURNING *`,
+      [
+        code,
+        m.mediaType,
+        m.tmdbId,
+        m.title,
+        m.posterPath,
+        m.backdropPath,
+        m.season,
+        m.episode,
+        serverNowMs,
+        input.displayName,
+      ]
+    );
+    await pool.query(
+      "UPDATE public.party_participants SET ready_to_play = false WHERE party_code = $1",
+      [code]
+    );
+    party = mapPartyRow(res.rows[0]);
+    participants = await getActiveParticipants(code);
+    systemNote =
+      m.mediaType === "tv"
+        ? `switched to ${m.title} (S${String(m.season).padStart(2, "0")}E${String(m.episode).padStart(2, "0")}). Press Play together to begin.`
+        : `switched to ${m.title}. Press Play together to begin.`;
+  } else if (!currentParty.started && input.action === "play") {
+    if (input.clientId) {
+      const isHost = currentParty.hostClientId === input.clientId;
+      await pool.query(
+        `INSERT INTO public.party_participants (party_code, client_id, display_name, is_host, ready_to_play, last_seen_at)
+         VALUES ($1, $2, $3, $4, true, now())
+         ON CONFLICT (party_code, client_id)
+         DO UPDATE SET display_name = excluded.display_name, ready_to_play = true, last_seen_at = now()`,
+        [code, input.clientId, input.displayName, isHost]
+      );
+    }
+
+    participants = await getActiveParticipants(code);
+    const gate = evaluateReadyGate(participants);
+
+    if (gate.allReady) {
+      const res = await pool.query(
+        `UPDATE public.parties
+         SET started = true, is_playing = true, state_updated_at = $2,
+             revision = revision + 1, updated_by = $3
+         WHERE code = $1
+         RETURNING *`,
+        [code, serverNowMs, input.displayName]
+      );
+      party = mapPartyRow(res.rows[0]);
+      broadcastActorId = undefined;
+      systemNote =
+        gate.total > 1
+          ? `pressed Play (${gate.readyCount}/${gate.total}). Starting together!`
+          : "started playback";
+    } else {
+      const res = await pool.query(
+        `UPDATE public.parties
+         SET revision = revision + 1, updated_by = $2
+         WHERE code = $1
+         RETURNING *`,
+        [code, input.displayName]
+      );
+      party = mapPartyRow(res.rows[0]);
+      systemNote = `is ready to play (${gate.readyCount}/${gate.total})`;
+    }
+  } else if (!currentParty.started && input.action === "unready") {
+    if (input.clientId) {
+      await pool.query(
+        `UPDATE public.party_participants
+         SET ready_to_play = false, last_seen_at = now()
+         WHERE party_code = $1 AND client_id = $2`,
+        [code, input.clientId]
+      );
+    }
+    participants = await getActiveParticipants(code);
+    await notifyPartyEvent(code, { type: "presence", participants });
+    return {
+      party: currentParty,
+      participants,
+      systemMessage: null,
+      serverNowMs,
+    };
+  } else {
+    const nextIsPlaying =
+      input.action === "play"
+        ? currentParty.started
+        : input.action === "pause"
+          ? false
+          : input.isPlaying && currentParty.started;
+
+    const res = await pool.query(
+      `UPDATE public.parties
+       SET is_playing = $2,
+           position_sec = $3::double precision,
+           duration_sec = CASE WHEN $4::double precision > 0 THEN $4::double precision ELSE duration_sec END,
+           state_updated_at = $5,
+           revision = revision + 1,
+           updated_by = $6
+       WHERE code = $1
+       RETURNING *`,
+      [
+        code,
+        nextIsPlaying,
+        input.positionSec,
+        input.durationSec,
+        serverNowMs,
+        input.displayName,
+      ]
+    );
+    party = mapPartyRow(res.rows[0]);
+
+    if (input.action === "play") {
+      systemNote = `resumed at ${formatClock(input.positionSec)}`;
+    } else if (input.action === "pause") {
+      systemNote = `paused at ${formatClock(input.positionSec)}`;
+    } else {
+      systemNote = `jumped to ${formatClock(input.positionSec)}`;
+    }
+  }
+
+  let systemMessage: PartyMessage | null = null;
+  if (systemNote) {
+    const msgRes = await pool.query(
+      `INSERT INTO public.party_messages (party_code, client_id, display_name, body, kind)
+       VALUES ($1, $2, $3, $4, 'system')
+       RETURNING *`,
+      [code, input.clientId || "system", input.displayName, systemNote]
+    );
+    systemMessage = mapMessageRow(msgRes.rows[0]);
+  }
+
+  if (input.progressClientId && party.started && party.positionSec >= 0) {
+    await pgUpsertWatchProgress({
+      clientId: input.progressClientId,
+      mediaType: party.mediaType,
+      tmdbId: party.tmdbId,
+      title: party.title,
+      backdropPath: party.backdropPath,
+      posterPath: party.posterPath,
+      season: party.season,
+      episode: party.episode,
+      positionSec: party.positionSec,
+      durationSec: party.durationSec,
+    });
+  }
+
+  await notifyPartyEvent(code, {
+    type: "state",
+    party,
+    participants,
+    serverNowMs,
+    actorClientId: broadcastActorId,
+  });
+  if (participants) {
+    await notifyPartyEvent(code, { type: "presence", participants });
+  }
+  if (systemMessage) {
+    await notifyPartyEvent(code, { type: "message", message: systemMessage });
+  }
+
+  return { party, participants, systemMessage, serverNowMs };
+}
+
+export async function pgHeartbeatPresence(input: {
+  code: string;
+  clientId: string;
+  displayName: string;
+  announce: boolean;
+}): Promise<{ notFound?: boolean; participants?: PartyParticipant[] }> {
+  const code = normalizeRoomCode(input.code);
+  const pool = getPool();
+  const partyRes = await pool.query(
+    "SELECT host_client_id FROM public.parties WHERE code = $1",
+    [code]
+  );
+  if (partyRes.rowCount === 0) return { notFound: true };
+
+  const isHost = partyRes.rows[0].host_client_id === input.clientId;
+  await pool.query(
+    `INSERT INTO public.party_participants (party_code, client_id, display_name, is_host, ready_to_play, last_seen_at)
+     VALUES ($1, $2, $3, $4, false, now())
+     ON CONFLICT (party_code, client_id)
+     DO UPDATE SET display_name = excluded.display_name, last_seen_at = now()`,
+    [code, input.clientId, input.displayName, isHost]
+  );
+
+  const participants = await getActiveParticipants(code);
+  if (input.announce) {
+    await notifyPartyEvent(code, { type: "presence", participants });
+  }
+  return { participants };
+}
+
+export async function pgRemovePresence(input: {
+  code: string;
+  clientId: string;
+}): Promise<{ participants: PartyParticipant[] }> {
+  const code = normalizeRoomCode(input.code);
+  const pool = getPool();
+
+  await pool.query(
+    "DELETE FROM public.party_participants WHERE party_code = $1 AND client_id = $2",
+    [code, input.clientId]
+  );
+  const participants = await getActiveParticipants(code);
+  await notifyPartyEvent(code, { type: "presence", participants });
+
+  const partyRes = await pool.query(
+    "SELECT * FROM public.parties WHERE code = $1",
+    [code]
+  );
+  if (partyRes.rowCount && partyRes.rowCount > 0) {
+    const current = mapPartyRow(partyRes.rows[0]);
+    const gate = evaluateReadyGate(participants);
+    if (!current.started && gate.allReady) {
+      const serverNowMs = Date.now();
+      const upd = await pool.query(
+        `UPDATE public.parties
+         SET started = true, is_playing = true, state_updated_at = $2, revision = revision + 1
+         WHERE code = $1
+         RETURNING *`,
+        [code, serverNowMs]
+      );
+      const startedParty = mapPartyRow(upd.rows[0]);
+      const msgRes = await pool.query(
+        `INSERT INTO public.party_messages (party_code, client_id, display_name, body, kind)
+         VALUES ($1, 'system', 'Contigo', 'All remaining viewers are ready. Starting together!', 'system')
+         RETURNING *`,
+        [code]
+      );
+      await notifyPartyEvent(code, {
+        type: "state",
+        party: startedParty,
+        participants,
+        serverNowMs,
+      });
+      await notifyPartyEvent(code, {
+        type: "message",
+        message: mapMessageRow(msgRes.rows[0]),
+      });
+    }
+  }
+
+  return { participants };
+}
+
+export async function pgCreatePartyMessage(input: {
+  code: string;
+  clientId: string;
+  displayName: string;
+  body: string;
+}): Promise<PartyMessage> {
+  const code = normalizeRoomCode(input.code);
+  const res = await getPool().query(
+    `INSERT INTO public.party_messages (party_code, client_id, display_name, body, kind)
+     VALUES ($1, $2, $3, $4, 'chat')
+     RETURNING *`,
+    [code, input.clientId, input.displayName, input.body]
+  );
+  const message = mapMessageRow(res.rows[0]);
+  await notifyPartyEvent(code, { type: "message", message });
+  return message;
+}
+
+export async function pgGetWatchProgress(
+  clientId: string
+): Promise<WatchProgressItem[]> {
+  const res = await getPool().query(
+    `SELECT * FROM public.watch_progress
+     WHERE client_id = $1
+     ORDER BY updated_at DESC
+     LIMIT 12`,
+    [clientId]
+  );
+  return res.rows.map(mapProgressRow);
+}
+
+export async function pgUpsertWatchProgress(input: {
+  clientId: string;
+  mediaType: MediaType;
+  tmdbId: number;
+  title: string;
+  backdropPath: string | null;
+  posterPath: string | null;
+  season: number;
+  episode: number;
+  positionSec: number;
+  durationSec: number;
+}): Promise<WatchProgressItem> {
+  const res = await getPool().query(
+    `INSERT INTO public.watch_progress (
+       client_id, media_type, tmdb_id, title, backdrop_path, poster_path,
+       season, episode, position_sec, duration_sec, updated_at
+     ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9::double precision,$10::double precision,now())
+     ON CONFLICT (client_id, media_type, tmdb_id)
+     DO UPDATE SET
+       title = excluded.title,
+       backdrop_path = coalesce(excluded.backdrop_path, public.watch_progress.backdrop_path),
+       poster_path = coalesce(excluded.poster_path, public.watch_progress.poster_path),
+       season = excluded.season,
+       episode = excluded.episode,
+       position_sec = excluded.position_sec,
+       duration_sec = CASE WHEN excluded.duration_sec > 0 THEN excluded.duration_sec ELSE public.watch_progress.duration_sec END,
+       updated_at = now()
+     RETURNING *`,
+    [
+      input.clientId,
+      input.mediaType,
+      input.tmdbId,
+      input.title,
+      input.backdropPath,
+      input.posterPath,
+      input.season,
+      input.episode,
+      input.positionSec,
+      input.durationSec,
+    ]
+  );
+  return mapProgressRow(res.rows[0]);
+}
+
+export async function pgGetFavorites(clientId: string): Promise<FavoriteItem[]> {
+  const res = await getPool().query(
+    `SELECT * FROM public.favorites
+     WHERE client_id = $1
+     ORDER BY created_at DESC`,
+    [clientId]
+  );
+  return res.rows.map(mapFavoriteRow);
+}
+
+export async function pgToggleFavorite(input: {
+  clientId: string;
+  mediaType: MediaType;
+  tmdbId: number;
+  title: string;
+  posterPath: string | null;
+  backdropPath: string | null;
+  voteAverage: number | null;
+  releaseYear: string | null;
+}): Promise<{ favorited: boolean }> {
+  const pool = getPool();
+  const existing = await pool.query(
+    `DELETE FROM public.favorites
+     WHERE client_id = $1 AND media_type = $2 AND tmdb_id = $3
+     RETURNING tmdb_id`,
+    [input.clientId, input.mediaType, input.tmdbId]
+  );
+  if (existing.rowCount && existing.rowCount > 0) {
+    return { favorited: false };
+  }
+  await pool.query(
+    `INSERT INTO public.favorites (
+       client_id, media_type, tmdb_id, title, poster_path, backdrop_path, vote_average, release_year
+     ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8)`,
+    [
+      input.clientId,
+      input.mediaType,
+      input.tmdbId,
+      input.title,
+      input.posterPath,
+      input.backdropPath,
+      input.voteAverage,
+      input.releaseYear,
+    ]
+  );
+  return { favorited: true };
+}

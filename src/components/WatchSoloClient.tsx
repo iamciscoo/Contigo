@@ -233,9 +233,9 @@ export function WatchSoloClient({
 
   return (
     <AppShell showBack ambientBackdropPath={details?.backdropPath ?? null}>
-      <div className="mx-auto max-w-[1440px] space-y-4 px-4 sm:px-6 lg:px-12">
-        {/* Compact Single-Row Solo Theater Header */}
-        <div className="glass-panel flex flex-wrap items-center justify-between gap-3 rounded-2xl px-4 py-2.5">
+      <div className="mx-auto max-w-[1440px] space-y-5 px-4 pb-6 sm:px-6 lg:px-12">
+        {/* Solo Theater Header */}
+        <div className="glass-panel flex flex-wrap items-center justify-between gap-3.5 rounded-2xl px-5 py-3.5">
           <div className="flex min-w-0 flex-wrap items-center gap-2.5">
             <h1 className="truncate text-base font-bold tracking-tight text-white sm:text-lg">
               {title}
@@ -301,13 +301,13 @@ export function WatchSoloClient({
           </div>
         )}
 
-        {/* Main Cinema Player */}
+        {/* Main Cinema Player with guaranteed vertical headroom for BeamCube popups */}
         <div className="relative overflow-hidden rounded-3xl border border-white/12 bg-black shadow-2xl shadow-black/65">
           <iframe
             key={`${mediaType}:${tmdbId}:${season}:${episode}:${subtitleLang}`}
             src={embedUrl}
             title={title}
-            className="aspect-video w-full border-0 xl:h-[min(74dvh,720px)] xl:aspect-auto"
+            className="aspect-video w-full min-h-[360px] border-0 lg:min-h-[580px] xl:max-h-[78dvh]"
             allow="autoplay; fullscreen; picture-in-picture; encrypted-media"
             allowFullScreen
           />
@@ -336,7 +336,7 @@ export function WatchSoloClient({
 
         {/* Series Episode Picker with 16:9 Thumbnails */}
         {mediaType === "tv" && (
-          <section className="glass-panel space-y-4 rounded-3xl p-5">
+          <section className="glass-panel space-y-4 rounded-3xl p-5 sm:p-6">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <h2 className="text-base font-semibold text-white">Episodes</h2>
               {details?.seasons && details.seasons.length > 0 && (

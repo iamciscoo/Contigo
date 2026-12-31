@@ -2,9 +2,12 @@
 
 import Image from "next/image";
 import Link from "next/link";
-import { usePathname, useRouter } from "next/navigation";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import {
+  Suspense,
+  useCallback,
   useEffect,
+  useLayoutEffect,
   useRef,
   useState,
   type CSSProperties,
@@ -14,10 +17,12 @@ import {
 import {
   ArrowLeft,
   Compass,
+  FilmSlate,
   GearSix,
   Heart,
   House,
   MagnifyingGlass,
+  Television,
   UsersThree,
   X,
 } from "@phosphor-icons/react";
@@ -33,12 +38,12 @@ interface AppShellProps {
 }
 
 const DESKTOP_TABS = [
-  { href: "/", label: "Home" },
-  { href: "/explore?type=movie", label: "Movies" },
-  { href: "/explore?type=tv", label: "Shows" },
-  { href: "/party", label: "Watch Party", matchPrefix: true },
-  { href: "/favorites", label: "My List" },
-];
+  { href: "/", label: "Home", icon: House },
+  { href: "/explore?type=movie", label: "Movies", icon: FilmSlate, queryType: "movie" },
+  { href: "/explore?type=tv", label: "Shows", icon: Television, queryType: "tv" },
+  { href: "/party", label: "Watch Party", icon: UsersThree, matchPrefix: true },
+  { href: "/favorites", label: "My List", icon: Heart },
+] as const;
 
 const MOBILE_DOCK = [
   { href: "/", label: "Home", icon: House },
@@ -61,6 +66,215 @@ const AMBIENT_MOTES = [
   { left: "24%", top: "78%", size: 2, dur: "22s", delay: "-6s", dx: "14px", dy: "-20px" },
   { left: "65%", top: "82%", size: 3, dur: "16s", delay: "-8s", dx: "-10px", dy: "-24px" },
 ];
+
+// Persists last pill clip across Next.js App Router page transitions so the white pill glides smoothly between pages.
+let lastPillState: { clip: string; index: number; updatedAt: number } | null =
+  null;
+
+function resolveActiveTabIndex(
+  pathname: string,
+  exploreType: string | null
+): number {
+  return DESKTOP_TABS.findIndex((tab) => {
+    if ("queryType" in tab) {
+      return pathname === "/explore" && exploreType === tab.queryType;
+    }
+    if (tab.href === "/") return pathname === "/";
+    if ("matchPrefix" in tab && tab.matchPrefix) {
+      return pathname.startsWith(tab.href);
+    }
+    return pathname === tab.href;
+  });
+}
+
+function DesktopNavTabs() {
+  const pathname = usePathname();
+  const searchParams = useSearchParams();
+  const routeIndex = resolveActiveTabIndex(pathname, searchParams.get("type"));
+
+  const [pendingIndex, setPendingIndex] = useState<number | null>(null);
+  const [clipInset, setClipInset] = useState<string>(
+    "inset(0px 100% 0px 0px round 9999px)"
+  );
+  const [animatePill, setAnimatePill] = useState(false);
+  const [visible, setVisible] = useState(false);
+
+  const trackRef = useRef<HTMLDivElement | null>(null);
+  const tabRefs = useRef<Array<HTMLAnchorElement | null>>([]);
+  const hasPaintedRef = useRef(false);
+
+  // Clear optimistic pending selection once the route catches up.
+  useEffect(() => {
+    setPendingIndex(null);
+  }, [pathname, searchParams]);
+
+  const activeIndex = pendingIndex !== null ? pendingIndex : routeIndex;
+
+  const computeClipForIndex = useCallback((idx: number): string | null => {
+    const track = trackRef.current;
+    const target = idx >= 0 ? tabRefs.current[idx] : null;
+    if (!track || !target) return null;
+    const left = target.offsetLeft;
+    const right = Math.max(
+      0,
+      track.clientWidth - (target.offsetLeft + target.offsetWidth)
+    );
+    return `inset(0px ${right}px 0px ${left}px round 9999px)`;
+  }, []);
+
+  useLayoutEffect(() => {
+    const targetClip = computeClipForIndex(activeIndex);
+    if (!targetClip) {
+      setVisible(false);
+      return;
+    }
+
+    if (!hasPaintedRef.current) {
+      hasPaintedRef.current = true;
+      const shouldGlideFromPrevious =
+        lastPillState !== null &&
+        lastPillState.index !== activeIndex &&
+        Date.now() - lastPillState.updatedAt < 1500;
+
+      if (shouldGlideFromPrevious && lastPillState) {
+        setAnimatePill(false);
+        setClipInset(lastPillState.clip);
+        setVisible(true);
+        const raf = requestAnimationFrame(() => {
+          setAnimatePill(true);
+          setClipInset(targetClip);
+          lastPillState = {
+            clip: targetClip,
+            index: activeIndex,
+            updatedAt: Date.now(),
+          };
+        });
+        return () => cancelAnimationFrame(raf);
+      }
+
+      setAnimatePill(false);
+      setClipInset(targetClip);
+      setVisible(true);
+      lastPillState = {
+        clip: targetClip,
+        index: activeIndex,
+        updatedAt: Date.now(),
+      };
+      return;
+    }
+
+    setAnimatePill(true);
+    setClipInset(targetClip);
+    setVisible(true);
+    lastPillState = {
+      clip: targetClip,
+      index: activeIndex,
+      updatedAt: Date.now(),
+    };
+  }, [activeIndex, computeClipForIndex]);
+
+  useEffect(() => {
+    const track = trackRef.current;
+    if (!track || typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(() => {
+      const updated = computeClipForIndex(activeIndex);
+      if (updated) {
+        setAnimatePill(false);
+        setClipInset(updated);
+        lastPillState = {
+          clip: updated,
+          index: activeIndex,
+          updatedAt: Date.now(),
+        };
+      }
+    });
+    observer.observe(track);
+    return () => observer.disconnect();
+  }, [activeIndex, computeClipForIndex]);
+
+  return (
+    <div ref={trackRef} className="relative flex items-center gap-1">
+      {DESKTOP_TABS.map((tab, idx) => {
+        const Icon = tab.icon;
+        const active = idx === activeIndex;
+        return (
+          <Link
+            key={tab.href}
+            ref={(el) => {
+              tabRefs.current[idx] = el;
+            }}
+            href={tab.href}
+            onClick={() => {
+              if (idx !== activeIndex) {
+                setPendingIndex(idx);
+              }
+            }}
+            aria-current={active ? "page" : undefined}
+            className="nav-tab-link btn-tactile relative z-10 inline-flex items-center gap-1.5 whitespace-nowrap rounded-full px-3.5 py-1.5 text-sm font-semibold text-white/80"
+          >
+            <Icon size={15} weight="regular" className="shrink-0" />
+            <span>{tab.label}</span>
+          </Link>
+        );
+      })}
+
+      {/* Hardware-accelerated clip-path active pill overlay for seamless icon + text color glide */}
+      <div
+        aria-hidden="true"
+        style={{
+          clipPath: clipInset,
+          opacity: visible ? 1 : 0,
+        }}
+        className={`nav-pill-clip pointer-events-none absolute inset-0 z-20 flex items-center gap-1 rounded-full bg-white text-[#07070b] shadow-sm ${
+          animatePill ? "nav-pill-animate" : ""
+        }`}
+      >
+        {DESKTOP_TABS.map((tab) => {
+          const Icon = tab.icon;
+          return (
+            <span
+              key={tab.href}
+              className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-full px-3.5 py-1.5 text-sm font-semibold"
+            >
+              <Icon size={15} weight="fill" className="shrink-0" />
+              <span>{tab.label}</span>
+            </span>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
+function DesktopNavTabsFallback({ pathname }: { pathname: string }) {
+  const activeIndex = resolveActiveTabIndex(pathname, null);
+  return (
+    <div className="relative flex items-center gap-1">
+      {DESKTOP_TABS.map((tab, idx) => {
+        const Icon = tab.icon;
+        const active = idx === activeIndex;
+        return (
+          <Link
+            key={tab.href}
+            href={tab.href}
+            className={`btn-tactile inline-flex items-center gap-1.5 whitespace-nowrap rounded-full px-3.5 py-1.5 text-sm font-semibold ${
+              active
+                ? "bg-white text-[#07070b] shadow-sm"
+                : "text-white/80 hover:bg-white/10 hover:text-white"
+            }`}
+          >
+            <Icon
+              size={15}
+              weight={active ? "fill" : "regular"}
+              className="shrink-0"
+            />
+            <span>{tab.label}</span>
+          </Link>
+        );
+      })}
+    </div>
+  );
+}
 
 export function AppShell({
   children,
@@ -118,13 +332,6 @@ export function AppShell({
     setSearchOpen(false);
   }
 
-  function isTabActive(tab: (typeof DESKTOP_TABS)[number]) {
-    if (tab.href.includes("?")) return false;
-    if (tab.href === "/") return pathname === "/";
-    if (tab.matchPrefix) return pathname.startsWith(tab.href);
-    return pathname === tab.href;
-  }
-
   const ambientUrl = ambientBackdropPath
     ? `https://image.tmdb.org/t/p/w780${ambientBackdropPath}`
     : null;
@@ -138,7 +345,7 @@ export function AppShell({
 
   return (
     <div className="relative min-h-[100dvh] text-[#f6f6fa]">
-      {/* Luminous CineJoy-style ambient backdrop bleed (z-0 behind z-10 content, never hidden behind an opaque wrapper!) */}
+      {/* Luminous CineJoy-style ambient backdrop bleed */}
       <div
         aria-hidden="true"
         className="pointer-events-none fixed inset-0 z-0 overflow-hidden bg-[#120e1c]"
@@ -154,7 +361,6 @@ export function AppShell({
             className="scale-[1.24] object-cover opacity-75 blur-[64px] brightness-[0.84] saturate-[1.35] transition-opacity duration-700"
           />
         )}
-        {/* Soft translucent cinema veil keeps text legible while letting warm/rich artwork hues glow through */}
         <div className="absolute inset-0 bg-gradient-to-b from-black/20 via-black/32 to-black/52" />
 
         {/* Subtle drifting projector dust motes */}
@@ -207,22 +413,9 @@ export function AppShell({
               aria-label="Primary navigation"
               className="glass-pill flex items-center gap-1 rounded-full p-1.5"
             >
-              {DESKTOP_TABS.map((tab) => {
-                const active = isTabActive(tab);
-                return (
-                  <Link
-                    key={tab.href}
-                    href={tab.href}
-                    className={`btn-tactile rounded-full px-4 py-1.5 text-sm font-medium ${
-                      active
-                        ? "bg-white font-semibold text-[#07070b] shadow-sm"
-                        : "text-white/80 hover:bg-white/12 hover:text-white"
-                    }`}
-                  >
-                    {tab.label}
-                  </Link>
-                );
-              })}
+              <Suspense fallback={<DesktopNavTabsFallback pathname={pathname} />}>
+                <DesktopNavTabs />
+              </Suspense>
 
               <span className="mx-1 h-4 w-px bg-white/18" aria-hidden="true" />
 

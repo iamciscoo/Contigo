@@ -2,6 +2,14 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { RealtimeChannel } from "@supabase/supabase-js";
+import type { RealtimeSubscription } from "appwrite";
+import { getAppwriteBrowserRealtime } from "./appwrite-client";
+import {
+  APPWRITE_COLLECTIONS,
+  mapAppwriteMessageDoc,
+  mapAppwriteParticipantDoc,
+  mapAppwritePartyDoc,
+} from "./appwrite-config";
 import { parseBeamCubeMessage, sendBeamCubeCommand } from "./beamcube";
 import {
   loadLocalProfile,
@@ -37,7 +45,7 @@ export interface UsePartySyncResult {
   sessionId: string;
   loading: boolean;
   error: string | null;
-  transport: "supabase" | "sse" | "connecting";
+  transport: "appwrite" | "supabase" | "sse" | "connecting";
   playerReady: boolean;
   localTime: number;
   duration: number;
@@ -88,9 +96,9 @@ export function usePartySync(
   );
   const [loading, setLoading] = useState(!initialSnapshot);
   const [error, setError] = useState<string | null>(null);
-  const [transport, setTransport] = useState<"supabase" | "sse" | "connecting">(
-    "connecting"
-  );
+  const [transport, setTransport] = useState<
+    "appwrite" | "supabase" | "sse" | "connecting"
+  >("connecting");
 
   const [playerReady, setPlayerReady] = useState(false);
   const [localTime, setLocalTime] = useState(
@@ -331,9 +339,91 @@ export function usePartySync(
     };
   }, [code, sessionId, profile.displayName]);
 
-  // Dual realtime transport: Supabase Realtime (Vercel) or local Postgres SSE
+  // Realtime transport priority: Appwrite Realtime -> Supabase Realtime -> local Postgres SSE
   useEffect(() => {
     if (!sessionId) return;
+
+    const appwrite = getAppwriteBrowserRealtime();
+    if (appwrite) {
+      let cancelled = false;
+      let subscription: RealtimeSubscription | null = null;
+      const partyChannel = `databases.${appwrite.databaseId}.collections.${APPWRITE_COLLECTIONS.parties}.documents.${code}`;
+      const participantsChannel = `databases.${appwrite.databaseId}.collections.${APPWRITE_COLLECTIONS.participants}.documents`;
+      const messagesChannel = `databases.${appwrite.databaseId}.collections.${APPWRITE_COLLECTIONS.messages}.documents`;
+
+      appwrite.realtime
+        .subscribe<Record<string, unknown>>(
+          [partyChannel, participantsChannel, messagesChannel],
+          (ev) => {
+            if (cancelled || !ev.payload) return;
+            const payload = ev.payload;
+
+            if (ev.channels.includes(partyChannel)) {
+              const mapped = mapAppwritePartyDoc(payload);
+              const actor = payload.actor_client_id
+                ? String(payload.actor_client_id)
+                : undefined;
+              handleIncomingEvent({
+                type: "state",
+                party: mapped,
+                serverNowMs: getServerNowMs(),
+                actorClientId: actor,
+              });
+              return;
+            }
+
+            if (
+              ev.channels.includes(participantsChannel) &&
+              String(payload.party_code ?? "") === code
+            ) {
+              const deleted = ev.events.some((name) =>
+                name.endsWith(".delete")
+              );
+              const cid = String(payload.client_id ?? "");
+              setParticipants((prev) => {
+                const cutoff = Date.now() - 45_000;
+                const filtered = prev.filter(
+                  (p) =>
+                    p.clientId !== cid && Date.parse(p.lastSeenAt) > cutoff
+                );
+                if (!deleted && cid) {
+                  filtered.push(mapAppwriteParticipantDoc(payload));
+                }
+                return filtered.sort((a, b) => {
+                  if (a.isHost !== b.isHost) return a.isHost ? -1 : 1;
+                  return Date.parse(b.lastSeenAt) - Date.parse(a.lastSeenAt);
+                });
+              });
+              return;
+            }
+
+            if (
+              ev.channels.includes(messagesChannel) &&
+              String(payload.party_code ?? "") === code &&
+              ev.events.some((name) => name.endsWith(".create"))
+            ) {
+              handleIncomingEvent({
+                type: "message",
+                message: mapAppwriteMessageDoc(payload),
+              });
+            }
+          }
+        )
+        .then((sub) => {
+          if (cancelled) {
+            sub.unsubscribe().catch(() => {});
+            return;
+          }
+          subscription = sub;
+          setTransport("appwrite");
+        })
+        .catch(() => {});
+
+      return () => {
+        cancelled = true;
+        subscription?.unsubscribe().catch(() => {});
+      };
+    }
 
     const supabase = getSupabaseBrowserClient();
     if (supabase) {
@@ -386,7 +476,7 @@ export function usePartySync(
     return () => {
       es.close();
     };
-  }, [code, fetchSnapshot, handleIncomingEvent, sessionId]);
+  }, [code, fetchSnapshot, getServerNowMs, handleIncomingEvent, sessionId]);
 
   const broadcastToSupabase = useCallback((event: PartyRealtimeEvent) => {
     if (channelRef.current) {

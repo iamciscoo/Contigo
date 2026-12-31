@@ -1,19 +1,14 @@
 import { NextResponse } from "next/server";
 import { checkBeamCubeAvailability } from "@/lib/beamcube";
-import {
-  generateRoomCode,
-  getPool,
-  isDatabaseConfigured,
-  mapPartyRow,
-} from "@/lib/db";
+import { createParty, isStorageConfigured } from "@/lib/store";
 import { getMediaDetails, isTmdbConfigured } from "@/lib/tmdb";
 import type { MediaType } from "@/lib/types";
 
 // Watch parties are invite-only (no public GET directory so outsiders cannot browse room codes).
 export async function POST(request: Request) {
-  if (!isDatabaseConfigured()) {
+  if (!isStorageConfigured()) {
     return NextResponse.json(
-      { error: "DATABASE_URL is not configured." },
+      { error: "Storage backend is not configured (set Appwrite or DATABASE_URL)." },
       { status: 503 }
     );
   }
@@ -67,83 +62,29 @@ export async function POST(request: Request) {
       season,
       episode
     );
-    if (bc.title) {
-      title = bc.title;
-    } else {
-      title = `${mediaType === "tv" ? "Series" : "Movie"} #${tmdbId}`;
-    }
+    title = bc.title ?? `${mediaType === "tv" ? "Series" : "Movie"} #${tmdbId}`;
   }
 
   const startPositionSec = Math.max(0, Number(body.positionSec ?? 0) || 0);
-  const serverNowMs = Date.now();
-  const pool = getPool();
 
-  let createdRow: Record<string, unknown> | null = null;
-  for (let attempt = 0; attempt < 5; attempt++) {
-    const code = generateRoomCode(6);
-    try {
-      const insert = await pool.query(
-        `INSERT INTO public.parties (
-          code, media_type, tmdb_id, title, poster_path, backdrop_path,
-          season, episode, started, is_playing, position_sec, duration_sec,
-          state_updated_at, revision, updated_by, host_client_id, host_name
-        ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,false,false,$9,0,$10,1,$11,$12,$13)
-        RETURNING *`,
-        [
-          code,
-          mediaType,
-          tmdbId,
-          title,
-          posterPath,
-          backdropPath,
-          season,
-          episode,
-          startPositionSec,
-          serverNowMs,
-          displayName,
-          clientId,
-          displayName,
-        ]
-      );
-      createdRow = insert.rows[0];
-      break;
-    } catch (err) {
-      // Retry only on unique room-code collision (23505).
-      const pgCode = (err as { code?: string })?.code;
-      if (pgCode !== "23505") {
-        return NextResponse.json(
-          {
-            error:
-              err instanceof Error ? err.message : "Failed to create party",
-          },
-          { status: 500 }
-        );
-      }
-    }
-  }
-
-  if (!createdRow) {
+  try {
+    const created = await createParty({
+      mediaType,
+      tmdbId,
+      title,
+      posterPath,
+      backdropPath,
+      season,
+      episode,
+      startPositionSec,
+      clientId,
+      displayName,
+    });
+    return NextResponse.json(created, { status: 201 });
+  } catch (err) {
     return NextResponse.json(
-      { error: "Could not allocate a unique party code." },
+      { error: err instanceof Error ? err.message : "Failed to create party" },
       { status: 500 }
     );
   }
-
-  const party = mapPartyRow(createdRow);
-
-  await pool.query(
-    `INSERT INTO public.party_participants (party_code, client_id, display_name, is_host, ready_to_play, last_seen_at)
-     VALUES ($1, $2, $3, true, false, now())
-     ON CONFLICT (party_code, client_id)
-     DO UPDATE SET display_name = excluded.display_name, last_seen_at = now()`,
-    [party.code, clientId, displayName]
-  );
-
-  await pool.query(
-    `INSERT INTO public.party_messages (party_code, client_id, display_name, body, kind)
-     VALUES ($1, $2, $3, $4, 'system')`,
-    [party.code, clientId, displayName, `started the watch party for ${title}`]
-  );
-
-  return NextResponse.json({ party, serverNowMs }, { status: 201 });
 }
