@@ -38,7 +38,10 @@ export default function SettingsPage() {
 
   function onSubmit(e: FormEvent) {
     e.preventDefault();
-    const updated = saveLocalProfile(profile);
+    const updated = saveLocalProfile({
+      ...profile,
+      nameCustomized: true,
+    });
     setProfile(updated);
     setSaved(true);
     setTimeout(() => setSaved(false), 2000);

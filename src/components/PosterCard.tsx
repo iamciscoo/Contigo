@@ -47,6 +47,7 @@ export function PosterCard({
               src={posterSrc}
               alt={item.title}
               fill
+              decoding="async"
               sizes="(max-width: 640px) 160px, 210px"
               className="poster-img object-cover"
             />

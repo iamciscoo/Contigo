@@ -25,9 +25,11 @@ import {
   WarningCircle,
 } from "@phosphor-icons/react";
 import { AppShell } from "./AppShell";
+import { DisplayNameModal } from "./DisplayNameModal";
 import { GlassSelect } from "./GlassSelect";
 import { PartyChatPanel } from "./PartyChatPanel";
 import { buildBeamCubeEmbedUrl } from "@/lib/beamcube";
+import { hasCustomDisplayName } from "@/lib/client-id";
 import { computeExpectedTime, formatClock } from "@/lib/sync";
 import { usePartySync } from "@/lib/use-party-sync";
 import type {
@@ -84,6 +86,7 @@ export function WatchPartyRoom({
   const [copiedLink, setCopiedLink] = useState(false);
   const [copiedCode, setCopiedCode] = useState(false);
   const [requestingControl, setRequestingControl] = useState(false);
+  const [nameConfirmed, setNameConfirmed] = useState(false);
   const [scrubbing, setScrubbing] = useState<number | null>(null);
   const [tvDetails, setTvDetails] = useState<MediaDetails | null>(null);
   const [episodes, setEpisodes] = useState<EpisodeItem[]>([]);
@@ -321,8 +324,21 @@ export function WatchPartyRoom({
       ? Math.min(100, Math.max(0, (displayedTime / effectiveDuration) * 100))
       : 0;
 
+  const needsDisplayName =
+    Boolean(profile.clientId) &&
+    !nameConfirmed &&
+    !hasCustomDisplayName(profile);
+
   return (
     <AppShell showBack ambientBackdropPath={party.backdropPath}>
+      <DisplayNameModal
+        open={needsDisplayName}
+        dismissible={false}
+        title="Enter your name to join"
+        subtitle={`You are joining Room ${party.code}. Your name is saved in this browser for future watch parties.`}
+        confirmLabel="Join Watch Party"
+        onConfirm={() => setNameConfirmed(true)}
+      />
       <div className="mx-auto max-w-[1520px] space-y-5 px-4 pb-6 sm:px-6 lg:px-12">
         {/* Room Header with generous breathing room */}
         <div className="glass-panel flex flex-wrap items-center justify-between gap-3.5 rounded-2xl px-4 py-3.5 sm:px-5">
@@ -578,7 +594,7 @@ export function WatchPartyRoom({
                 ref={iframeRef}
                 src={embedUrl}
                 title={party.title}
-                className="aspect-video w-full min-h-[220px] border-0 sm:min-h-[340px] lg:min-h-[540px] xl:min-h-[580px]"
+                className="aspect-video w-full min-h-[310px] border-0 sm:min-h-[380px] lg:min-h-[540px] xl:min-h-[580px]"
                 allow="autoplay; fullscreen; picture-in-picture; encrypted-media"
                 allowFullScreen
               />
@@ -954,7 +970,7 @@ export function WatchPartyRoom({
                 )}
 
                 {episodes.length > 0 && (
-                  <div className="grid max-h-72 grid-cols-1 gap-2.5 overflow-y-auto sm:grid-cols-2 lg:grid-cols-3">
+                  <div className="no-scrollbar touch-rail flex gap-3 overflow-x-auto pb-2 sm:grid sm:max-h-72 sm:grid-cols-2 sm:gap-2.5 sm:overflow-y-auto sm:overflow-x-visible sm:pb-0 lg:grid-cols-3">
                     {episodes.map((ep) => {
                       const isCurrent =
                         ep.seasonNumber === party.season &&
@@ -979,7 +995,7 @@ export function WatchPartyRoom({
                               episode: ep.episodeNumber,
                             })
                           }
-                          className={`episode-card btn-tactile overflow-hidden rounded-2xl border text-left text-xs ${
+                          className={`episode-card btn-tactile w-[72vw] max-w-[260px] shrink-0 snap-start overflow-hidden rounded-2xl border text-left text-xs sm:w-auto sm:max-w-none ${
                             isCurrent
                               ? "border-[#FF5C93]/70 bg-[#FF5C93]/14"
                               : "border-white/10 bg-black/30 hover:border-white/25"

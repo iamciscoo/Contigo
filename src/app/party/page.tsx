@@ -1,18 +1,27 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import {
   ArrowRight,
   CheckCircle,
   LockSimple,
   MagnifyingGlass,
+  UserCircle,
   UsersThree,
   WarningCircle,
 } from "@phosphor-icons/react";
 import { AppShell } from "@/components/AppShell";
+import { DisplayNameModal } from "@/components/DisplayNameModal";
 import { GlassSelect } from "@/components/GlassSelect";
-import { loadLocalProfile, loadTabSessionId } from "@/lib/client-id";
+import {
+  hasCustomDisplayName,
+  isDefaultDisplayName,
+  loadLocalProfile,
+  loadTabSessionId,
+  saveLocalProfile,
+  type LocalProfile,
+} from "@/lib/client-id";
 import type {
   BeamCubeAvailability,
   MediaItem,
@@ -34,6 +43,44 @@ export default function WatchPartyHubPage() {
   const [error, setError] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState("");
   const [searchResults, setSearchResults] = useState<MediaItem[]>([]);
+  const [displayNameInput, setDisplayNameInput] = useState("");
+  const [nameSavedHint, setNameSavedHint] = useState(false);
+  const [pendingAction, setPendingAction] = useState<
+    ((profile: LocalProfile) => void) | null
+  >(null);
+
+  useEffect(() => {
+    const p = loadLocalProfile();
+    setDisplayNameInput(isDefaultDisplayName(p.displayName) ? "" : p.displayName);
+  }, []);
+
+  function commitInlineName(): LocalProfile | null {
+    const current = loadLocalProfile();
+    const typed = displayNameInput.trim().slice(0, 32);
+    if (typed.length >= 2 && !isDefaultDisplayName(typed)) {
+      const saved = saveLocalProfile({
+        ...current,
+        displayName: typed,
+        nameCustomized: true,
+      });
+      setNameSavedHint(true);
+      setTimeout(() => setNameSavedHint(false), 1800);
+      return saved;
+    }
+    if (hasCustomDisplayName(current)) {
+      return current;
+    }
+    return null;
+  }
+
+  function runWithDisplayName(action: (profile: LocalProfile) => void) {
+    const ready = commitInlineName();
+    if (ready) {
+      action(ready);
+      return;
+    }
+    setPendingAction(() => action);
+  }
 
   async function verifyBeamCube() {
     const id = Number(tmdbId);
@@ -59,36 +106,40 @@ export default function WatchPartyHubPage() {
     season?: number;
     episode?: number;
   }) {
-    setCreating(true);
-    setError(null);
-    try {
-      const profile = loadLocalProfile();
-      const res = await fetch("/api/parties", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          ...params,
-          clientId: loadTabSessionId(),
-          displayName: profile.displayName,
-        }),
-      });
-      const data = await res.json();
-      if (!res.ok) {
-        setError(data.error ?? "Failed to create watch party.");
-        return;
+    runWithDisplayName(async (profile) => {
+      setCreating(true);
+      setError(null);
+      try {
+        const res = await fetch("/api/parties", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            ...params,
+            clientId: loadTabSessionId(),
+            displayName: profile.displayName,
+          }),
+        });
+        const data = await res.json();
+        if (!res.ok) {
+          setError(data.error ?? "Failed to create watch party.");
+          return;
+        }
+        router.push(`/party/${data.party.code}`);
+      } catch {
+        setError("Network error while creating party.");
+      } finally {
+        setCreating(false);
       }
-      router.push(`/party/${data.party.code}`);
-    } catch {
-      setError("Network error while creating party.");
-    } finally {
-      setCreating(false);
-    }
+    });
   }
 
   function handleJoin(e: FormEvent) {
     e.preventDefault();
     const cleaned = joinCode.toUpperCase().replace(/[^A-Z0-9]/g, "");
-    if (cleaned) router.push(`/party/${cleaned}`);
+    if (!cleaned) return;
+    runWithDisplayName(() => {
+      router.push(`/party/${cleaned}`);
+    });
   }
 
   async function handleSearch(e: FormEvent) {
@@ -127,6 +178,65 @@ export default function WatchPartyHubPage() {
             <span>{error}</span>
           </div>
         )}
+
+        {/* Saved Browser Display Name Banner */}
+        <div className="glass-panel flex flex-col justify-between gap-3 rounded-3xl border-[#FF5C93]/25 p-5 sm:flex-row sm:items-center">
+          <div className="flex items-center gap-3">
+            <span className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#FF5C93]/18 text-[#FF5C93]">
+              <UserCircle size={22} weight="fill" />
+            </span>
+            <div>
+              <h2 className="text-sm font-semibold text-white">
+                Your Watch Party Name
+              </h2>
+              <p className="text-xs text-white/60">
+                Saved in this browser so you appear with your real name in every
+                room.
+              </p>
+            </div>
+          </div>
+
+          <div className="flex w-full items-center gap-2 sm:w-auto">
+            <input
+              type="text"
+              maxLength={32}
+              value={displayNameInput}
+              onChange={(e) => setDisplayNameInput(e.target.value)}
+              onBlur={() => {
+                commitInlineName();
+              }}
+              placeholder="Enter your name (e.g. Cisco)"
+              aria-label="Your display name"
+              className="h-11 min-w-0 flex-1 rounded-full border border-[#302741] bg-[#14101e]/90 px-4 text-base text-white placeholder:text-white/40 focus:border-[#FF5C93]/70 focus:outline-none sm:w-56 sm:text-sm"
+            />
+            <button
+              type="button"
+              onClick={() => {
+                const saved = commitInlineName();
+                if (!saved) {
+                  setPendingAction(() => () => {});
+                }
+              }}
+              className="btn-tactile h-11 shrink-0 rounded-full bg-white/12 px-4 text-xs font-semibold text-white hover:bg-white/20"
+            >
+              {nameSavedHint ? "Saved!" : "Save"}
+            </button>
+          </div>
+        </div>
+
+        <DisplayNameModal
+          open={pendingAction !== null}
+          title="Set your name before entering"
+          subtitle="Pick a display name instead of a default viewer number. Contigo saves it in your browser automatically."
+          confirmLabel="Save & Continue"
+          onClose={() => setPendingAction(null)}
+          onConfirm={(updated) => {
+            setDisplayNameInput(updated.displayName);
+            const next = pendingAction;
+            setPendingAction(null);
+            next?.(updated);
+          }}
+        />
 
         <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
           {/* Join Room by Private Code */}

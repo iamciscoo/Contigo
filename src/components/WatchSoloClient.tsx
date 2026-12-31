@@ -11,11 +11,17 @@ import {
   WarningCircle,
 } from "@phosphor-icons/react";
 import { AppShell } from "./AppShell";
+import { DisplayNameModal } from "./DisplayNameModal";
 import {
   buildBeamCubeEmbedUrl,
   parseBeamCubeMessage,
 } from "@/lib/beamcube";
-import { loadLocalProfile, loadTabSessionId } from "@/lib/client-id";
+import {
+  hasCustomDisplayName,
+  loadLocalProfile,
+  loadTabSessionId,
+  type LocalProfile,
+} from "@/lib/client-id";
 import { formatClock } from "@/lib/sync";
 import type {
   BeamCubeAvailability,
@@ -57,6 +63,7 @@ export function WatchSoloClient({
   const [playerError, setPlayerError] = useState<string | null>(null);
   const [switching, setSwitching] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [nameModalOpen, setNameModalOpen] = useState(false);
 
   const timeRef = useRef(initialStartSec);
   const durationRef = useRef(0);
@@ -197,11 +204,10 @@ export function WatchSoloClient({
     setAvailability(res);
   }
 
-  async function switchToWatchRoom() {
+  async function openWatchRoomWithProfile(profile: LocalProfile) {
     setSwitching(true);
     setError(null);
     try {
-      const profile = loadLocalProfile();
       const res = await fetch("/api/parties", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -231,8 +237,28 @@ export function WatchSoloClient({
     }
   }
 
+  function switchToWatchRoom() {
+    const profile = loadLocalProfile();
+    if (!hasCustomDisplayName(profile)) {
+      setNameModalOpen(true);
+      return;
+    }
+    openWatchRoomWithProfile(profile);
+  }
+
   return (
     <AppShell showBack ambientBackdropPath={details?.backdropPath ?? null}>
+      <DisplayNameModal
+        open={nameModalOpen}
+        title="Pick your host name"
+        subtitle="Set the display name friends will see in your Watch Room. Saved automatically in your browser."
+        confirmLabel="Create Watch Room"
+        onClose={() => setNameModalOpen(false)}
+        onConfirm={(updated) => {
+          setNameModalOpen(false);
+          openWatchRoomWithProfile(updated);
+        }}
+      />
       <div className="mx-auto max-w-[1440px] space-y-5 px-4 pb-6 sm:px-6 lg:px-12">
         {/* Solo Theater Header */}
         <div className="glass-panel flex flex-wrap items-center justify-between gap-3.5 rounded-2xl px-5 py-3.5">
@@ -307,7 +333,7 @@ export function WatchSoloClient({
             key={`${mediaType}:${tmdbId}:${season}:${episode}:${subtitleLang}`}
             src={embedUrl}
             title={title}
-            className="aspect-video w-full min-h-[220px] border-0 sm:min-h-[360px] lg:min-h-[580px] xl:max-h-[78dvh]"
+            className="aspect-video w-full min-h-[310px] border-0 sm:min-h-[380px] lg:min-h-[580px] xl:max-h-[78dvh]"
             allow="autoplay; fullscreen; picture-in-picture; encrypted-media"
             allowFullScreen
           />
@@ -360,7 +386,7 @@ export function WatchSoloClient({
             </div>
 
             {episodes.length > 0 && (
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+              <div className="no-scrollbar touch-rail -mx-1 flex gap-3 overflow-x-auto px-1 pb-2 sm:mx-0 sm:grid sm:grid-cols-2 sm:overflow-visible sm:px-0 sm:pb-0 lg:grid-cols-3 xl:grid-cols-4">
                 {episodes.map((ep) => {
                   const isCurrent =
                     ep.seasonNumber === season && ep.episodeNumber === episode;
@@ -374,7 +400,7 @@ export function WatchSoloClient({
                       key={ep.episodeNumber}
                       type="button"
                       onClick={() => selectEpisode(ep.episodeNumber)}
-                      className={`episode-card btn-tactile overflow-hidden rounded-2xl border text-left text-xs ${
+                      className={`episode-card btn-tactile w-[74vw] max-w-[280px] shrink-0 snap-start overflow-hidden rounded-2xl border text-left text-xs sm:w-auto sm:max-w-none ${
                         isCurrent
                           ? "border-[#ff5c93]/75 bg-[#ff5c93]/14 ring-1 ring-[#ff5c93]/35"
                           : "border-white/10 bg-black/30 hover:border-white/25"

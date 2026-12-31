@@ -5,7 +5,13 @@ import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { UsersThree } from "@phosphor-icons/react";
 import { AppShell } from "@/components/AppShell";
-import { loadLocalProfile, loadTabSessionId } from "@/lib/client-id";
+import { DisplayNameModal } from "@/components/DisplayNameModal";
+import {
+  hasCustomDisplayName,
+  loadLocalProfile,
+  loadTabSessionId,
+  type LocalProfile,
+} from "@/lib/client-id";
 import { formatClock } from "@/lib/sync";
 import type { WatchProgressItem } from "@/lib/types";
 
@@ -13,6 +19,7 @@ export default function ContinueWatchingPage() {
   const router = useRouter();
   const [items, setItems] = useState<WatchProgressItem[]>([]);
   const [loading, setLoading] = useState(true);
+  const [pendingItem, setPendingItem] = useState<WatchProgressItem | null>(null);
 
   useEffect(() => {
     const profile = loadLocalProfile();
@@ -22,8 +29,7 @@ export default function ContinueWatchingPage() {
       .finally(() => setLoading(false));
   }, []);
 
-  async function resumeParty(item: WatchProgressItem) {
-    const profile = loadLocalProfile();
+  async function launchResumeParty(item: WatchProgressItem, profile: LocalProfile) {
     const res = await fetch("/api/parties", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -44,8 +50,29 @@ export default function ContinueWatchingPage() {
     if (res.ok && data.party?.code) router.push(`/party/${data.party.code}`);
   }
 
+  function resumeParty(item: WatchProgressItem) {
+    const profile = loadLocalProfile();
+    if (!hasCustomDisplayName(profile)) {
+      setPendingItem(item);
+      return;
+    }
+    launchResumeParty(item, profile);
+  }
+
   return (
     <AppShell ambientBackdropPath={items[0]?.backdropPath ?? null}>
+      <DisplayNameModal
+        open={pendingItem !== null}
+        title="Pick your host name"
+        subtitle="Set the display name friends will see in your Watch Party. Saved in your browser automatically."
+        confirmLabel="Resume Watch Party"
+        onClose={() => setPendingItem(null)}
+        onConfirm={(updated) => {
+          const item = pendingItem;
+          setPendingItem(null);
+          if (item) launchResumeParty(item, updated);
+        }}
+      />
       <div className="mx-auto max-w-[1520px] space-y-6 px-4 sm:px-6 lg:px-12">
         <div>
           <h1 className="text-3xl font-extrabold tracking-tight text-white">
@@ -71,7 +98,7 @@ export default function ContinueWatchingPage() {
             save your spot automatically.
           </div>
         ) : (
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+          <div className="no-scrollbar touch-rail -mx-4 flex gap-4 overflow-x-auto px-4 pb-2 sm:mx-0 sm:grid sm:grid-cols-2 sm:overflow-visible sm:px-0 sm:pb-0 lg:grid-cols-3">
             {items.map((item) => {
               const img = item.backdropPath
                 ? `https://image.tmdb.org/t/p/w780${item.backdropPath}`
@@ -86,7 +113,7 @@ export default function ContinueWatchingPage() {
               return (
                 <div
                   key={`${item.mediaType}:${item.tmdbId}`}
-                  className="glass-panel overflow-hidden rounded-2xl"
+                  className="glass-panel w-[82vw] max-w-[320px] shrink-0 snap-start overflow-hidden rounded-2xl sm:w-auto sm:max-w-none"
                 >
                   <div className="relative aspect-video bg-black/50">
                     {img && (

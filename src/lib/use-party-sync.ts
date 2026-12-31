@@ -14,6 +14,7 @@ import { parseBeamCubeMessage, sendBeamCubeCommand } from "./beamcube";
 import {
   loadLocalProfile,
   loadTabSessionId,
+  PROFILE_UPDATED_EVENT,
   type LocalProfile,
 } from "./client-id";
 import { getSupabaseBrowserClient } from "./supabase";
@@ -171,6 +172,15 @@ export function usePartySync(
     setSessionId(tabId);
     profileRef.current = loaded;
     sessionIdRef.current = tabId;
+
+    const onProfileUpdated = (e: Event) => {
+      const next = (e as CustomEvent<LocalProfile>).detail ?? loadLocalProfile();
+      setProfile(next);
+      profileRef.current = next;
+    };
+    window.addEventListener(PROFILE_UPDATED_EVENT, onProfileUpdated);
+    return () =>
+      window.removeEventListener(PROFILE_UPDATED_EVENT, onProfileUpdated);
   }, []);
 
   const activeClientId = sessionId || profile.clientId;

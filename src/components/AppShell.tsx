@@ -28,7 +28,11 @@ import {
 import { ContigoLogo } from "./ContigoLogo";
 import { MobileGlassDock } from "./MobileGlassDock";
 import { ScrollProgressBar } from "./ScrollProgressBar";
-import { loadLocalProfile, type LocalProfile } from "@/lib/client-id";
+import {
+  loadLocalProfile,
+  PROFILE_UPDATED_EVENT,
+  type LocalProfile,
+} from "@/lib/client-id";
 
 interface AppShellProps {
   children: ReactNode;
@@ -286,6 +290,17 @@ export function AppShell({
 
   useEffect(() => {
     setProfile(loadLocalProfile());
+    const onUpdated = (e: Event) => {
+      const detail = (e as CustomEvent<LocalProfile>).detail;
+      setProfile(detail ?? loadLocalProfile());
+    };
+    const onStorage = () => setProfile(loadLocalProfile());
+    window.addEventListener(PROFILE_UPDATED_EVENT, onUpdated);
+    window.addEventListener("storage", onStorage);
+    return () => {
+      window.removeEventListener(PROFILE_UPDATED_EVENT, onUpdated);
+      window.removeEventListener("storage", onStorage);
+    };
   }, []);
 
   useEffect(() => {

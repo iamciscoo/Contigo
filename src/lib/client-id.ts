@@ -1,10 +1,15 @@
 "use client";
 
+import { hasCustomDisplayName, isDefaultDisplayName } from "./catalog-helpers";
+
 export interface LocalProfile {
   clientId: string;
   displayName: string;
   subtitleLang: string;
+  nameCustomized?: boolean;
 }
+
+export const PROFILE_UPDATED_EVENT = "contigo:profile-updated";
 
 const STORAGE_KEY = "contigo.profile.v1";
 const SESSION_KEY = "contigo.tabSession.v1";
@@ -31,10 +36,15 @@ export function loadTabSessionId(): string {
 }
 
 // shortcut: browser-local guest identity avoids login walls for quick watch parties;
-// swap in Supabase Auth user.id when adding private accounts.
+// swap in Appwrite Auth user.id when adding private accounts.
 export function loadLocalProfile(): LocalProfile {
   if (typeof window === "undefined") {
-    return { clientId: "server", displayName: "Guest", subtitleLang: "en" };
+    return {
+      clientId: "server",
+      displayName: "Guest",
+      subtitleLang: "en",
+      nameCustomized: false,
+    };
   }
   try {
     const raw = window.localStorage.getItem(STORAGE_KEY);
@@ -45,6 +55,10 @@ export function loadLocalProfile(): LocalProfile {
           clientId: parsed.clientId,
           displayName: parsed.displayName,
           subtitleLang: parsed.subtitleLang ?? "en",
+          nameCustomized:
+            typeof parsed.nameCustomized === "boolean"
+              ? parsed.nameCustomized && !isDefaultDisplayName(parsed.displayName)
+              : !isDefaultDisplayName(parsed.displayName),
         };
       }
     }
@@ -56,16 +70,27 @@ export function loadLocalProfile(): LocalProfile {
     clientId: randomClientId(),
     displayName: `Viewer ${Math.floor(100 + Math.random() * 900)}`,
     subtitleLang: "en",
+    nameCustomized: false,
   };
-  saveLocalProfile(fresh);
+  saveLocalProfile(fresh, { emit: false });
   return fresh;
 }
 
-export function saveLocalProfile(profile: LocalProfile): LocalProfile {
+export function saveLocalProfile(
+  profile: LocalProfile,
+  options?: { emit?: boolean }
+): LocalProfile {
+  const trimmedName = profile.displayName.trim().slice(0, 32) || "Guest";
+  const customized =
+    typeof profile.nameCustomized === "boolean"
+      ? profile.nameCustomized && !isDefaultDisplayName(trimmedName)
+      : !isDefaultDisplayName(trimmedName);
+
   const clean: LocalProfile = {
     clientId: profile.clientId || randomClientId(),
-    displayName: profile.displayName.trim().slice(0, 32) || "Guest",
+    displayName: trimmedName,
     subtitleLang: profile.subtitleLang.trim().slice(0, 8) || "en",
+    nameCustomized: customized,
   };
   if (typeof window !== "undefined") {
     try {
@@ -73,6 +98,13 @@ export function saveLocalProfile(profile: LocalProfile): LocalProfile {
     } catch {
       // Ignore storage write errors.
     }
+    if (options?.emit !== false) {
+      window.dispatchEvent(
+        new CustomEvent(PROFILE_UPDATED_EVENT, { detail: clean })
+      );
+    }
   }
   return clean;
 }
+
+export { hasCustomDisplayName, isDefaultDisplayName };

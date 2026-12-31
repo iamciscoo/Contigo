@@ -1,13 +1,26 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useEffect, useState, type FormEvent } from "react";
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type FormEvent,
+} from "react";
 import { MagnifyingGlass } from "@phosphor-icons/react";
 import { AppShell } from "./AppShell";
+import { DisplayNameModal } from "./DisplayNameModal";
 import { PosterCard } from "./PosterCard";
 import { ProviderStrip } from "./ProviderStrip";
 import { RevealSection } from "./RevealSection";
-import { loadLocalProfile, loadTabSessionId } from "@/lib/client-id";
+import { mergeUniqueMediaItems } from "@/lib/catalog-helpers";
+import {
+  hasCustomDisplayName,
+  loadLocalProfile,
+  loadTabSessionId,
+  type LocalProfile,
+} from "@/lib/client-id";
 import type {
   FavoriteItem,
   GenreItem,
@@ -45,9 +58,22 @@ export function ExploreClient({
   const [providerId, setProviderId] = useState<number | undefined>(
     initialProviderId
   );
+  const [page, setPage] = useState(1);
+  const [hasMore, setHasMore] = useState(configured && initialItems.length >= 12);
   const [loading, setLoading] = useState(false);
+  const [loadingMore, setLoadingMore] = useState(false);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [favorites, setFavorites] = useState<Set<string>>(new Set());
+  const [pendingPartyItem, setPendingPartyItem] = useState<MediaItem | null>(
+    null
+  );
+
+  const sentinelRef = useRef<HTMLDivElement | null>(null);
+  const loadingMoreRef = useRef(false);
+  const filterKeyRef = useRef("");
+
+  const filterKey = `${mediaType}:${genreId ?? "all"}:${providerId ?? "all"}:${initialQuery}`;
+  filterKeyRef.current = filterKey;
 
   useEffect(() => {
     setItems(initialItems);
@@ -55,7 +81,12 @@ export function ExploreClient({
     setMediaType(initialType);
     setGenreId(initialGenreId);
     setProviderId(initialProviderId);
+    setPage(1);
+    setHasMore(configured && initialItems.length >= 12);
+    setLoadingMore(false);
+    loadingMoreRef.current = false;
   }, [
+    configured,
     initialItems,
     initialQuery,
     initialType,
@@ -74,6 +105,60 @@ export function ExploreClient({
       .catch(() => {});
   }, []);
 
+  const loadNextPage = useCallback(async () => {
+    if (!configured || loading || !hasMore || loadingMoreRef.current) return;
+    loadingMoreRef.current = true;
+    setLoadingMore(true);
+    const activeKey = filterKeyRef.current;
+    const nextPage = page + 1;
+
+    try {
+      let url: string;
+      if (initialQuery) {
+        url = `/api/tmdb/search?q=${encodeURIComponent(initialQuery)}&page=${nextPage}`;
+      } else {
+        const params = new URLSearchParams({
+          type: mediaType,
+          page: String(nextPage),
+        });
+        if (genreId) params.set("genre", String(genreId));
+        if (providerId) params.set("provider", String(providerId));
+        url = `/api/tmdb/discover?${params.toString()}`;
+      }
+
+      const res = await fetch(url);
+      if (!res.ok || filterKeyRef.current !== activeKey) return;
+      const data = await res.json();
+      const incoming = (data.results ?? []) as MediaItem[];
+
+      setItems((prev) => mergeUniqueMediaItems(prev, incoming));
+      setPage(nextPage);
+      setHasMore(Boolean(data.hasMore) && incoming.length > 0 && nextPage < 40);
+    } catch {
+      setHasMore(false);
+    } finally {
+      if (filterKeyRef.current === activeKey) {
+        setLoadingMore(false);
+        loadingMoreRef.current = false;
+      }
+    }
+  }, [configured, genreId, hasMore, initialQuery, loading, mediaType, page, providerId]);
+
+  useEffect(() => {
+    const node = sentinelRef.current;
+    if (!node || !hasMore || loading) return;
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((e) => e.isIntersecting)) {
+          loadNextPage();
+        }
+      },
+      { rootMargin: "480px 0px" }
+    );
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, [hasMore, loading, loadNextPage]);
+
   async function applyFilter(
     nextType: MediaType,
     nextGenre?: number,
@@ -82,6 +167,10 @@ export function ExploreClient({
     setMediaType(nextType);
     setGenreId(nextGenre);
     setProviderId(nextProvider);
+    setPage(1);
+    setHasMore(configured);
+    loadingMoreRef.current = false;
+
     const params = new URLSearchParams({ type: nextType });
     if (nextGenre) params.set("genre", String(nextGenre));
     if (nextProvider) params.set("provider", String(nextProvider));
@@ -92,7 +181,9 @@ export function ExploreClient({
     try {
       const res = await fetch(`/api/tmdb/discover?${params.toString()}`);
       const data = await res.json();
-      setItems(data.results ?? []);
+      const nextItems = (data.results ?? []) as MediaItem[];
+      setItems(nextItems);
+      setHasMore(Boolean(data.hasMore) && nextItems.length > 0);
     } finally {
       setLoading(false);
     }
@@ -106,11 +197,10 @@ export function ExploreClient({
     );
   }
 
-  async function startParty(item: MediaItem) {
+  async function launchPartyWithProfile(item: MediaItem, profile: LocalProfile) {
     const key = `${item.mediaType}:${item.id}`;
     setBusyId(key);
     try {
-      const profile = loadLocalProfile();
       const res = await fetch("/api/parties", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -133,6 +223,15 @@ export function ExploreClient({
     } finally {
       setBusyId(null);
     }
+  }
+
+  function startParty(item: MediaItem) {
+    const profile = loadLocalProfile();
+    if (!hasCustomDisplayName(profile)) {
+      setPendingPartyItem(item);
+      return;
+    }
+    launchPartyWithProfile(item, profile);
   }
 
   async function toggleFavorite(item: MediaItem) {
@@ -175,6 +274,19 @@ export function ExploreClient({
 
   return (
     <AppShell initialQuery={initialQuery} ambientBackdropPath={ambientBackdrop}>
+      <DisplayNameModal
+        open={pendingPartyItem !== null}
+        title="Pick your host name"
+        subtitle="Set the display name friends will see in your Watch Party. Saved in your browser automatically."
+        confirmLabel="Start Watch Party"
+        onClose={() => setPendingPartyItem(null)}
+        onConfirm={(updated) => {
+          const next = pendingPartyItem;
+          setPendingPartyItem(null);
+          if (next) launchPartyWithProfile(next, updated);
+        }}
+      />
+
       <div className="mx-auto max-w-[1520px] space-y-7 px-4 sm:px-6 lg:px-12">
         <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
           <div>
@@ -282,25 +394,57 @@ export function ExploreClient({
             No titles found matching this filter.
           </div>
         ) : (
-          <RevealSection
-            staggerSelector="[data-gsap-item]"
-            staggerSec={0.03}
-            refreshKey={`${mediaType}:${genreId ?? "all"}:${providerId ?? "all"}:${initialQuery}:${items.length}`}
-          >
-            <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6">
-              {items.map((item) => (
-                <PosterCard
-                  key={`${item.mediaType}:${item.id}`}
-                  item={item}
-                  fluid
-                  favorited={favorites.has(`${item.mediaType}:${item.id}`)}
-                  creatingParty={busyId === `${item.mediaType}:${item.id}`}
-                  onStartParty={startParty}
-                  onToggleFavorite={toggleFavorite}
-                />
-              ))}
+          <div className="space-y-6">
+            <RevealSection
+              staggerSelector="[data-gsap-item]"
+              staggerSec={0.025}
+              refreshKey={filterKey}
+            >
+              <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6">
+                {items.map((item) => (
+                  <PosterCard
+                    key={`${item.mediaType}:${item.id}`}
+                    item={item}
+                    fluid
+                    favorited={favorites.has(`${item.mediaType}:${item.id}`)}
+                    creatingParty={busyId === `${item.mediaType}:${item.id}`}
+                    onStartParty={startParty}
+                    onToggleFavorite={toggleFavorite}
+                  />
+                ))}
+
+                {loadingMore &&
+                  Array.from({ length: 6 }).map((_, idx) => (
+                    <div
+                      key={`more-skel-${idx}`}
+                      className="aspect-[2/3] animate-pulse rounded-xl bg-white/[0.08]"
+                    />
+                  ))}
+              </div>
+            </RevealSection>
+
+            {/* Endless Scroll Sentinel */}
+            <div ref={sentinelRef} className="flex justify-center py-4">
+              {loadingMore ? (
+                <span className="glass-pill inline-flex items-center gap-2 rounded-full px-4 py-2 text-xs font-medium text-white/75">
+                  <span className="h-2 w-2 animate-ping rounded-full bg-[#FF5C93]" />
+                  <span>Loading more titles...</span>
+                </span>
+              ) : !hasMore ? (
+                <span className="text-xs text-white/40">
+                  Showing all {items.length} titles
+                </span>
+              ) : (
+                <button
+                  type="button"
+                  onClick={loadNextPage}
+                  className="glass-pill btn-tactile rounded-full px-5 py-2 text-xs font-semibold text-white/80 hover:text-white"
+                >
+                  Load more
+                </button>
+              )}
             </div>
-          </RevealSection>
+          </div>
         )}
       </div>
     </AppShell>

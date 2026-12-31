@@ -14,14 +14,22 @@ import {
   WarningCircle,
 } from "@phosphor-icons/react";
 import { AppShell } from "./AppShell";
+import { DisplayNameModal } from "./DisplayNameModal";
 import { PosterCard } from "./PosterCard";
 import { RevealSection } from "./RevealSection";
-import { loadLocalProfile, loadTabSessionId } from "@/lib/client-id";
+import { mergeUniqueMediaItems } from "@/lib/catalog-helpers";
+import {
+  hasCustomDisplayName,
+  loadLocalProfile,
+  loadTabSessionId,
+  type LocalProfile,
+} from "@/lib/client-id";
 import { ensureGsapRegistered, gsap, ScrollTrigger } from "@/lib/gsap";
 import type {
   BeamCubeAvailability,
   EpisodeItem,
   MediaDetails,
+  MediaItem,
   MediaType,
 } from "@/lib/types";
 
@@ -49,10 +57,77 @@ export function TitleDetailClient({
   const [favorited, setFavorited] = useState(false);
   const [endsAt, setEndsAt] = useState<string>("");
   const [error, setError] = useState<string | null>(null);
+  const [pendingEpLaunch, setPendingEpLaunch] = useState<{
+    epOverride?: number;
+  } | null>(null);
+
+  // Endless related titles below Recommendations.
+  const [relatedItems, setRelatedItems] = useState<MediaItem[]>(
+    details?.recommendations ?? []
+  );
+  const [relatedPage, setRelatedPage] = useState(0);
+  const [relatedHasMore, setRelatedHasMore] = useState(Boolean(details));
+  const [relatedLoading, setRelatedLoading] = useState(false);
+  const relatedSentinelRef = useRef<HTMLDivElement | null>(null);
+  const relatedLoadingRef = useRef(false);
 
   const heroSectionRef = useRef<HTMLElement | null>(null);
   const heroMediaRef = useRef<HTMLDivElement | null>(null);
   const heroContentRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    setRelatedItems(details?.recommendations ?? []);
+    setRelatedPage(0);
+    setRelatedHasMore(Boolean(details));
+    setRelatedLoading(false);
+    relatedLoadingRef.current = false;
+  }, [details, mediaType, tmdbId]);
+
+  useEffect(() => {
+    if (!details || !relatedHasMore) return;
+    const node = relatedSentinelRef.current;
+    if (!node) return;
+    const primaryGenre = details.genres?.[0]?.id;
+
+    const loadMoreRelated = async () => {
+      if (relatedLoadingRef.current) return;
+      relatedLoadingRef.current = true;
+      setRelatedLoading(true);
+      const nextPage = relatedPage + 1;
+      try {
+        const params = new URLSearchParams({
+          type: mediaType,
+          page: String(nextPage),
+        });
+        if (primaryGenre) params.set("genre", String(primaryGenre));
+        const res = await fetch(`/api/tmdb/discover?${params.toString()}`);
+        if (!res.ok) return;
+        const data = await res.json();
+        const incoming = ((data.results ?? []) as MediaItem[]).filter(
+          (i) => !(i.mediaType === mediaType && i.id === tmdbId)
+        );
+        setRelatedItems((prev) => mergeUniqueMediaItems(prev, incoming));
+        setRelatedPage(nextPage);
+        setRelatedHasMore(Boolean(data.hasMore) && incoming.length > 0 && nextPage < 15);
+      } catch {
+        setRelatedHasMore(false);
+      } finally {
+        setRelatedLoading(false);
+        relatedLoadingRef.current = false;
+      }
+    };
+
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((e) => e.isIntersecting)) {
+          loadMoreRelated();
+        }
+      },
+      { rootMargin: "420px 0px" }
+    );
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, [details, mediaType, relatedHasMore, relatedPage, tmdbId]);
 
   const title = details?.title ?? availability.title ?? `Title #${tmdbId}`;
   const backdropUrl = details?.backdropPath
@@ -133,11 +208,13 @@ export function TitleDetailClient({
     requestAnimationFrame(() => ScrollTrigger.refresh());
   }
 
-  async function launchParty(epOverride?: number) {
+  async function launchPartyWithProfile(
+    profile: LocalProfile,
+    epOverride?: number
+  ) {
     setCreating(true);
     setError(null);
     try {
-      const profile = loadLocalProfile();
       const res = await fetch("/api/parties", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -164,6 +241,15 @@ export function TitleDetailClient({
     } finally {
       setCreating(false);
     }
+  }
+
+  function launchParty(epOverride?: number) {
+    const profile = loadLocalProfile();
+    if (!hasCustomDisplayName(profile)) {
+      setPendingEpLaunch({ epOverride });
+      return;
+    }
+    launchPartyWithProfile(profile, epOverride);
   }
 
   async function toggleFavorite() {
@@ -202,6 +288,18 @@ export function TitleDetailClient({
       showBack
       ambientBackdropPath={details?.backdropPath ?? null}
     >
+      <DisplayNameModal
+        open={pendingEpLaunch !== null}
+        title="Pick your host name"
+        subtitle="Set the display name friends will see in your Watch Party. Saved in your browser automatically."
+        confirmLabel="Start Watch Party"
+        onClose={() => setPendingEpLaunch(null)}
+        onConfirm={(updated) => {
+          const ep = pendingEpLaunch?.epOverride;
+          setPendingEpLaunch(null);
+          launchPartyWithProfile(updated, ep);
+        }}
+      />
       <div className="space-y-10">
         {/* Full-bleed Cinema Detail Hero with GSAP Scroll Parallax */}
         <section
@@ -437,7 +535,7 @@ export function TitleDetailClient({
                 </div>
 
                 {episodes.length > 0 ? (
-                  <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
+                  <div className="no-scrollbar touch-rail -mx-4 flex gap-3.5 overflow-x-auto px-4 pb-2 sm:mx-0 sm:grid sm:grid-cols-2 sm:gap-4 sm:overflow-visible sm:px-0 sm:pb-0 xl:grid-cols-3">
                     {episodes.map((ep) => {
                       const stillUrl = ep.stillPath
                         ? `https://image.tmdb.org/t/p/w500${ep.stillPath}`
@@ -450,7 +548,7 @@ export function TitleDetailClient({
                         <div
                           key={ep.episodeNumber}
                           data-gsap-item=""
-                          className="episode-card glass-panel flex flex-col justify-between overflow-hidden rounded-2xl"
+                          className="episode-card glass-panel flex w-[78vw] max-w-[300px] shrink-0 snap-start flex-col justify-between overflow-hidden rounded-2xl sm:w-auto sm:max-w-none"
                         >
                           <div>
                             {/* 16:9 Episode Thumbnail */}
@@ -576,27 +674,37 @@ export function TitleDetailClient({
             </RevealSection>
           )}
 
-          {/* Recommendations 2:3 Poster Grid */}
-          {details?.recommendations && details.recommendations.length > 0 && (
-            <RevealSection staggerSelector="[data-gsap-item]">
-              <section>
-                <h2
-                  data-gsap-heading=""
-                  className="mb-4 text-xl font-semibold text-white"
-                >
-                  You Might Also Like
-                </h2>
-                <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5">
-                  {details.recommendations.map((rec) => (
-                    <PosterCard
-                      key={`${rec.mediaType}:${rec.id}`}
-                      item={rec}
-                      fluid
+          {/* Recommendations & Endless Related 2:3 Poster Grid */}
+          {relatedItems.length > 0 && (
+            <section className="space-y-5">
+              <h2 className="text-xl font-semibold text-white">
+                You Might Also Like
+              </h2>
+              <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5">
+                {relatedItems.map((rec) => (
+                  <PosterCard
+                    key={`${rec.mediaType}:${rec.id}`}
+                    item={rec}
+                    fluid
+                  />
+                ))}
+                {relatedLoading &&
+                  Array.from({ length: 5 }).map((_, i) => (
+                    <div
+                      key={`rec-skel-${i}`}
+                      className="aspect-[2/3] animate-pulse rounded-xl bg-white/[0.08]"
                     />
                   ))}
-                </div>
-              </section>
-            </RevealSection>
+              </div>
+              <div ref={relatedSentinelRef} className="flex justify-center py-3">
+                {relatedLoading && (
+                  <span className="glass-pill inline-flex items-center gap-2 rounded-full px-4 py-2 text-xs font-medium text-white/75">
+                    <span className="h-2 w-2 animate-ping rounded-full bg-[#FF5C93]" />
+                    <span>Loading more titles...</span>
+                  </span>
+                )}
+              </div>
+            </section>
           )}
         </div>
       </div>

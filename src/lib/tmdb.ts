@@ -227,6 +227,9 @@ export async function getWatchProviders(): Promise<ProviderItem[]> {
   return resolved;
 }
 
+let homeCatalogCache: { expiresAt: number; value: HomeCatalog } | null = null;
+let homeCatalogInFlight: Promise<HomeCatalog> | null = null;
+
 export async function getHomeCatalog(): Promise<HomeCatalog> {
   if (!isTmdbConfigured()) {
     return {
@@ -241,71 +244,124 @@ export async function getHomeCatalog(): Promise<HomeCatalog> {
     };
   }
 
-  const empty = { results: [] as TmdbRawItem[] };
-  const [
-    trendingMoviesRes,
-    trendingTvRes,
-    topRatedRes,
-    popularMoviesRes,
-    providers,
-  ] = await Promise.all([
-    tmdbFetch<{ results: TmdbRawItem[] }>("/trending/movie/week").catch(
-      () => empty
-    ),
-    tmdbFetch<{ results: TmdbRawItem[] }>("/trending/tv/week").catch(
-      () => empty
-    ),
-    tmdbFetch<{ results: TmdbRawItem[] }>("/movie/top_rated").catch(
-      () => empty
-    ),
-    tmdbFetch<{ results: TmdbRawItem[] }>("/movie/popular").catch(() => empty),
-    getWatchProviders(),
-  ]);
+  if (homeCatalogCache && homeCatalogCache.expiresAt > Date.now()) {
+    return homeCatalogCache.value;
+  }
+  if (homeCatalogInFlight) {
+    return homeCatalogInFlight;
+  }
 
-  const trendingMovies = trendingMoviesRes.results
-    .filter((i) => i.poster_path || i.backdrop_path)
-    .map((i) => normalizeMediaItem(i, "movie"));
-  const trendingSeries = trendingTvRes.results
-    .filter((i) => i.poster_path || i.backdrop_path)
-    .map((i) => normalizeMediaItem(i, "tv"));
-  const topRatedMovies = topRatedRes.results
-    .filter((i) => i.poster_path || i.backdrop_path)
-    .map((i) => normalizeMediaItem(i, "movie"));
-  const popularMovies = popularMoviesRes.results
-    .filter((i) => i.poster_path || i.backdrop_path)
-    .map((i) => normalizeMediaItem(i, "movie"));
+  homeCatalogInFlight = (async () => {
+    const empty = { results: [] as TmdbRawItem[] };
+    const [
+      trendingMoviesRes,
+      trendingTvRes,
+      topRatedRes,
+      popularMoviesRes,
+      providers,
+    ] = await Promise.all([
+      tmdbFetch<{ results: TmdbRawItem[] }>("/trending/movie/week").catch(
+        () => empty
+      ),
+      tmdbFetch<{ results: TmdbRawItem[] }>("/trending/tv/week").catch(
+        () => empty
+      ),
+      tmdbFetch<{ results: TmdbRawItem[] }>("/movie/top_rated").catch(
+        () => empty
+      ),
+      tmdbFetch<{ results: TmdbRawItem[] }>("/movie/popular").catch(() => empty),
+      getWatchProviders(),
+    ]);
 
-  const heroPool = [
-    ...trendingMovies.filter((m) => m.backdropPath && m.overview).slice(0, 4),
-    ...trendingSeries.filter((s) => s.backdropPath && s.overview).slice(0, 2),
-  ].slice(0, 5);
+    const trendingMovies = trendingMoviesRes.results
+      .filter((i) => i.poster_path || i.backdrop_path)
+      .map((i) => normalizeMediaItem(i, "movie"));
+    const trendingSeries = trendingTvRes.results
+      .filter((i) => i.poster_path || i.backdrop_path)
+      .map((i) => normalizeMediaItem(i, "tv"));
+    const topRatedMovies = topRatedRes.results
+      .filter((i) => i.poster_path || i.backdrop_path)
+      .map((i) => normalizeMediaItem(i, "movie"));
+    const popularMovies = popularMoviesRes.results
+      .filter((i) => i.poster_path || i.backdrop_path)
+      .map((i) => normalizeMediaItem(i, "movie"));
 
-  const heroLogos = await Promise.all(
-    heroPool.map((item) =>
-      tmdbFetch<{ logos?: TmdbLogoRaw[] }>(
-        `/${item.mediaType}/${item.id}/images`,
-        { include_image_language: "en,null" },
-        3600
+    const heroPool = [
+      ...trendingMovies.filter((m) => m.backdropPath && m.overview).slice(0, 4),
+      ...trendingSeries.filter((s) => s.backdropPath && s.overview).slice(0, 2),
+    ].slice(0, 5);
+
+    const heroLogos = await Promise.all(
+      heroPool.map((item) =>
+        tmdbFetch<{ logos?: TmdbLogoRaw[] }>(
+          `/${item.mediaType}/${item.id}/images`,
+          { include_image_language: "en,null" },
+          3600
+        )
+          .then((img) => pickBestLogo(img.logos))
+          .catch(() => null)
       )
-        .then((img) => pickBestLogo(img.logos))
-        .catch(() => null)
-    )
+    );
+
+    const heroItems = heroPool.map((item, idx) => ({
+      ...item,
+      logoPath: heroLogos[idx],
+    }));
+
+    const catalog: HomeCatalog = {
+      configured: true,
+      heroItems,
+      providers,
+      categories: FEATURED_CATEGORIES.map((c) => ({ ...c, backdropPath: null })),
+      trendingMovies: trendingMovies.slice(0, 14),
+      trendingSeries: trendingSeries.slice(0, 14),
+      topRatedMovies: topRatedMovies.slice(0, 14),
+      popularMovies: popularMovies.slice(0, 14),
+    };
+
+    if (trendingMovies.length > 0 || trendingSeries.length > 0) {
+      homeCatalogCache = {
+        expiresAt: Date.now() + 300_000,
+        value: catalog,
+      };
+    }
+
+    return catalog;
+  })().finally(() => {
+    homeCatalogInFlight = null;
+  });
+
+  return homeCatalogInFlight;
+}
+
+export async function searchTmdbPage(
+  query: string,
+  page = 1
+): Promise<{ results: MediaItem[]; page: number; totalPages: number }> {
+  const trimmed = query.trim();
+  const safePage = Math.max(1, Math.min(500, Math.trunc(page) || 1));
+  if (!trimmed || !isTmdbConfigured()) {
+    return { results: [], page: safePage, totalPages: 1 };
+  }
+
+  const res = await tmdbFetch<{
+    results: TmdbRawItem[];
+    page?: number;
+    total_pages?: number;
+  }>(
+    "/search/multi",
+    { query: trimmed, page: safePage, include_adult: "false" },
+    60
   );
 
-  const heroItems = heroPool.map((item, idx) => ({
-    ...item,
-    logoPath: heroLogos[idx],
-  }));
-
   return {
-    configured: true,
-    heroItems,
-    providers,
-    categories: FEATURED_CATEGORIES.map((c) => ({ ...c, backdropPath: null })),
-    trendingMovies: trendingMovies.slice(0, 14),
-    trendingSeries: trendingSeries.slice(0, 14),
-    topRatedMovies: topRatedMovies.slice(0, 14),
-    popularMovies: popularMovies.slice(0, 14),
+    results: res.results
+      .filter((r) => r.media_type === "movie" || r.media_type === "tv")
+      .map((r) =>
+        normalizeMediaItem(r, r.media_type === "tv" ? "tv" : "movie")
+      ),
+    page: res.page ?? safePage,
+    totalPages: Math.min(500, Math.max(1, res.total_pages ?? 1)),
   };
 }
 
@@ -313,30 +369,22 @@ export async function searchTmdb(
   query: string,
   page = 1
 ): Promise<MediaItem[]> {
-  const trimmed = query.trim();
-  if (!trimmed || !isTmdbConfigured()) return [];
-
-  const res = await tmdbFetch<{ results: TmdbRawItem[] }>(
-    "/search/multi",
-    { query: trimmed, page, include_adult: "false" },
-    60
-  );
-
-  return res.results
-    .filter((r) => r.media_type === "movie" || r.media_type === "tv")
-    .map((r) => normalizeMediaItem(r, r.media_type === "tv" ? "tv" : "movie"));
+  return (await searchTmdbPage(query, page)).results;
 }
 
-export async function discoverCatalog(opts: {
+export async function discoverCatalogPage(opts: {
   mediaType: MediaType;
   genreId?: number;
   providerId?: number;
   page?: number;
-}): Promise<MediaItem[]> {
-  if (!isTmdbConfigured()) return [];
+}): Promise<{ results: MediaItem[]; page: number; totalPages: number }> {
+  const safePage = Math.max(1, Math.min(500, Math.trunc(opts.page ?? 1) || 1));
+  if (!isTmdbConfigured()) {
+    return { results: [], page: safePage, totalPages: 1 };
+  }
   const params: Record<string, string | number> = {
     sort_by: "popularity.desc",
-    page: opts.page ?? 1,
+    page: safePage,
     include_adult: "false",
   };
   if (opts.genreId) {
@@ -347,15 +395,28 @@ export async function discoverCatalog(opts: {
     params.watch_region = "US";
   }
 
-  const res = await tmdbFetch<{ results: TmdbRawItem[] }>(
-    opts.mediaType === "tv" ? "/discover/tv" : "/discover/movie",
-    params,
-    300
-  );
+  const res = await tmdbFetch<{
+    results: TmdbRawItem[];
+    page?: number;
+    total_pages?: number;
+  }>(opts.mediaType === "tv" ? "/discover/tv" : "/discover/movie", params, 300);
 
-  return res.results
-    .filter((i) => i.poster_path || i.backdrop_path)
-    .map((i) => normalizeMediaItem(i, opts.mediaType));
+  return {
+    results: res.results
+      .filter((i) => i.poster_path || i.backdrop_path)
+      .map((i) => normalizeMediaItem(i, opts.mediaType)),
+    page: res.page ?? safePage,
+    totalPages: Math.min(500, Math.max(1, res.total_pages ?? 1)),
+  };
+}
+
+export async function discoverCatalog(opts: {
+  mediaType: MediaType;
+  genreId?: number;
+  providerId?: number;
+  page?: number;
+}): Promise<MediaItem[]> {
+  return (await discoverCatalogPage(opts)).results;
 }
 
 export async function getMediaDetails(

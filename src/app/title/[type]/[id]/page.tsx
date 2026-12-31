@@ -4,7 +4,7 @@ import { checkBeamCubeAvailability } from "@/lib/beamcube";
 import { getMediaDetails, getSeasonEpisodes } from "@/lib/tmdb";
 import type { MediaType } from "@/lib/types";
 
-export const dynamic = "force-dynamic";
+export const revalidate = 300;
 
 export default async function TitleDetailPage({
   params,

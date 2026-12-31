@@ -21,11 +21,19 @@ import {
   WarningCircle,
 } from "@phosphor-icons/react";
 import { AppShell } from "./AppShell";
+import { DisplayNameModal } from "./DisplayNameModal";
 import { GlassSelect } from "./GlassSelect";
+import { PosterCard } from "./PosterCard";
 import { PosterRail } from "./PosterRail";
 import { ProviderStrip } from "./ProviderStrip";
 import { RevealSection } from "./RevealSection";
-import { loadLocalProfile, loadTabSessionId } from "@/lib/client-id";
+import { mergeUniqueMediaItems } from "@/lib/catalog-helpers";
+import {
+  hasCustomDisplayName,
+  loadLocalProfile,
+  loadTabSessionId,
+  type LocalProfile,
+} from "@/lib/client-id";
 import { ensureGsapRegistered, gsap, ScrollTrigger } from "@/lib/gsap";
 import { formatClock } from "@/lib/sync";
 import { genreNamesFromIds } from "@/lib/tmdb-shared";
@@ -53,6 +61,27 @@ export function HomeClient({ catalog }: { catalog: HomeCatalog }) {
   const [partyError, setPartyError] = useState<string | null>(null);
   const [quickId, setQuickId] = useState("550");
   const [quickType, setQuickType] = useState<MediaType>("movie");
+  const [pendingPartyParams, setPendingPartyParams] = useState<{
+    mediaType: MediaType;
+    tmdbId: number;
+    title?: string;
+    posterPath?: string | null;
+    backdropPath?: string | null;
+    season?: number;
+    episode?: number;
+    positionSec?: number;
+  } | null>(null);
+
+  // Endless discovery stream below the curated Home rails.
+  const [feedType, setFeedType] = useState<MediaType>("movie");
+  const [feedItems, setFeedItems] = useState<MediaItem[]>([]);
+  const [feedPage, setFeedPage] = useState(1);
+  const [feedHasMore, setFeedHasMore] = useState(catalog.configured);
+  const [feedLoading, setFeedLoading] = useState(false);
+  const feedSentinelRef = useRef<HTMLDivElement | null>(null);
+  const feedLoadingRef = useRef(false);
+  const feedTypeRef = useRef<MediaType>("movie");
+  feedTypeRef.current = feedType;
 
   const heroSectionRef = useRef<HTMLElement | null>(null);
   const heroMediaRef = useRef<HTMLDivElement | null>(null);
@@ -238,21 +267,77 @@ export function HomeClient({ catalog }: { catalog: HomeCatalog }) {
     }
   }
 
-  async function startParty(params: {
-    mediaType: MediaType;
-    tmdbId: number;
-    title?: string;
-    posterPath?: string | null;
-    backdropPath?: string | null;
-    season?: number;
-    episode?: number;
-    positionSec?: number;
-  }) {
+  useEffect(() => {
+    setFeedItems([]);
+    setFeedPage(1);
+    setFeedHasMore(catalog.configured);
+    setFeedLoading(false);
+    feedLoadingRef.current = false;
+  }, [feedType, catalog.configured]);
+
+  useEffect(() => {
+    if (!catalog.configured || !feedHasMore) return;
+    const node = feedSentinelRef.current;
+    if (!node) return;
+
+    const loadMoreFeed = async () => {
+      if (feedLoadingRef.current) return;
+      feedLoadingRef.current = true;
+      setFeedLoading(true);
+      const activeType = feedTypeRef.current;
+      // Start at page 2 for movies/tv so we immediately surface fresh titles beyond the top rails.
+      const nextPage = feedPage + 1;
+
+      try {
+        const res = await fetch(
+          `/api/tmdb/discover?type=${activeType}&page=${nextPage}`
+        );
+        if (!res.ok || feedTypeRef.current !== activeType) return;
+        const data = await res.json();
+        const incoming = (data.results ?? []) as MediaItem[];
+        setFeedItems((prev) => mergeUniqueMediaItems(prev, incoming));
+        setFeedPage(nextPage);
+        setFeedHasMore(Boolean(data.hasMore) && incoming.length > 0 && nextPage < 30);
+        requestAnimationFrame(() => ScrollTrigger.refresh());
+      } catch {
+        setFeedHasMore(false);
+      } finally {
+        if (feedTypeRef.current === activeType) {
+          setFeedLoading(false);
+          feedLoadingRef.current = false;
+        }
+      }
+    };
+
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((e) => e.isIntersecting)) {
+          loadMoreFeed();
+        }
+      },
+      { rootMargin: "520px 0px" }
+    );
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, [catalog.configured, feedHasMore, feedPage, feedType]);
+
+  async function createPartyWithProfile(
+    params: {
+      mediaType: MediaType;
+      tmdbId: number;
+      title?: string;
+      posterPath?: string | null;
+      backdropPath?: string | null;
+      season?: number;
+      episode?: number;
+      positionSec?: number;
+    },
+    profile: LocalProfile
+  ) {
     const key = `${params.mediaType}:${params.tmdbId}`;
     setBusyId(key);
     setPartyError(null);
     try {
-      const profile = loadLocalProfile();
       const res = await fetch("/api/parties", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -273,6 +358,24 @@ export function HomeClient({ catalog }: { catalog: HomeCatalog }) {
     } finally {
       setBusyId(null);
     }
+  }
+
+  function startParty(params: {
+    mediaType: MediaType;
+    tmdbId: number;
+    title?: string;
+    posterPath?: string | null;
+    backdropPath?: string | null;
+    season?: number;
+    episode?: number;
+    positionSec?: number;
+  }) {
+    const profile = loadLocalProfile();
+    if (!hasCustomDisplayName(profile)) {
+      setPendingPartyParams(params);
+      return;
+    }
+    createPartyWithProfile(params, profile);
   }
 
   async function toggleFavorite(item: MediaItem) {
@@ -318,6 +421,18 @@ export function HomeClient({ catalog }: { catalog: HomeCatalog }) {
       fullBleedTop={Boolean(activeHero)}
       ambientBackdropPath={activeHero?.backdropPath ?? null}
     >
+      <DisplayNameModal
+        open={pendingPartyParams !== null}
+        title="Pick your host name"
+        subtitle="Set the display name friends will see in your Watch Party. Saved in your browser automatically."
+        confirmLabel="Start Watch Party"
+        onClose={() => setPendingPartyParams(null)}
+        onConfirm={(updated) => {
+          const next = pendingPartyParams;
+          setPendingPartyParams(null);
+          if (next) createPartyWithProfile(next, updated);
+        }}
+      />
       <div className="space-y-9">
         {partyError && (
           <div className="mx-auto max-w-[1520px] px-4 pt-20 sm:px-6 lg:px-12">
@@ -613,8 +728,8 @@ export function HomeClient({ catalog }: { catalog: HomeCatalog }) {
                   View all
                 </Link>
               </div>
-              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-                {progress.slice(0, 4).map((item) => {
+              <div className="no-scrollbar touch-rail -mx-4 flex gap-3.5 overflow-x-auto px-4 pb-2 sm:mx-0 sm:grid sm:grid-cols-2 sm:gap-4 sm:overflow-visible sm:px-0 sm:pb-0 lg:grid-cols-4">
+                {progress.slice(0, 8).map((item) => {
                   const thumb = item.backdropPath
                     ? `https://image.tmdb.org/t/p/w780${item.backdropPath}`
                     : item.posterPath
@@ -647,7 +762,7 @@ export function HomeClient({ catalog }: { catalog: HomeCatalog }) {
                           positionSec: item.positionSec,
                         })
                       }
-                      className="episode-card glass-panel btn-tactile group relative aspect-video overflow-hidden rounded-2xl text-left"
+                      className="episode-card glass-panel btn-tactile group relative aspect-video w-[78vw] max-w-[300px] shrink-0 snap-start overflow-hidden rounded-2xl text-left sm:w-auto sm:max-w-none"
                     >
                       {thumb && (
                         <Image
@@ -770,6 +885,84 @@ export function HomeClient({ catalog }: { catalog: HomeCatalog }) {
             />
           </RevealSection>
         </div>
+
+        {/* Endless Scroll Discovery Feed on Home */}
+        {catalog.configured && (
+          <section className="mx-auto max-w-[1520px] space-y-5 px-4 pt-2 sm:px-6 lg:px-12">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <h2 className="text-lg font-semibold tracking-tight text-white/95 sm:text-xl">
+                  Keep Exploring
+                </h2>
+                <p className="text-xs text-white/55">
+                  Scroll endlessly to uncover more movies and series to watch
+                  together.
+                </p>
+              </div>
+              <div className="glass-panel inline-flex rounded-full p-1">
+                {(["movie", "tv"] as const).map((t) => (
+                  <button
+                    key={t}
+                    type="button"
+                    onClick={() => setFeedType(t)}
+                    className={`btn-tactile rounded-full px-4 py-1.5 text-xs font-semibold ${
+                      feedType === t
+                        ? "bg-white text-[#07070b]"
+                        : "text-white/75 hover:text-white"
+                    }`}
+                  >
+                    {t === "movie" ? "Movies" : "Series"}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6">
+              {feedItems.map((item) => (
+                <PosterCard
+                  key={`feed:${item.mediaType}:${item.id}`}
+                  item={item}
+                  fluid
+                  favorited={favorites.has(`${item.mediaType}:${item.id}`)}
+                  creatingParty={busyId === `${item.mediaType}:${item.id}`}
+                  onStartParty={(m) =>
+                    startParty({
+                      mediaType: m.mediaType,
+                      tmdbId: m.id,
+                      title: m.title,
+                      posterPath: m.posterPath,
+                      backdropPath: m.backdropPath,
+                      season: m.mediaType === "tv" ? 1 : undefined,
+                      episode: m.mediaType === "tv" ? 1 : undefined,
+                    })
+                  }
+                  onToggleFavorite={toggleFavorite}
+                />
+              ))}
+
+              {feedLoading &&
+                Array.from({ length: 6 }).map((_, i) => (
+                  <div
+                    key={`feed-skel-${i}`}
+                    className="aspect-[2/3] animate-pulse rounded-xl bg-white/[0.08]"
+                  />
+                ))}
+            </div>
+
+            <div ref={feedSentinelRef} className="flex justify-center py-4">
+              {feedLoading ? (
+                <span className="glass-pill inline-flex items-center gap-2 rounded-full px-4 py-2 text-xs font-medium text-white/75">
+                  <span className="h-2 w-2 animate-ping rounded-full bg-[#FF5C93]" />
+                  <span>Loading more titles...</span>
+                </span>
+              ) : !feedHasMore && feedItems.length > 0 ? (
+                <span className="text-xs text-white/40">
+                  You explored {feedItems.length} more titles
+                </span>
+              ) : null}
+            </div>
+          </section>
+        )}
 
         <footer className="mx-auto max-w-[1520px] border-t border-white/10 px-4 py-8 text-center text-xs text-white/50 sm:px-6 lg:px-12">
           <p>

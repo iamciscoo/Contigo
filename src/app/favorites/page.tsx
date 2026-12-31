@@ -3,8 +3,14 @@
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { AppShell } from "@/components/AppShell";
+import { DisplayNameModal } from "@/components/DisplayNameModal";
 import { PosterCard } from "@/components/PosterCard";
-import { loadLocalProfile, loadTabSessionId } from "@/lib/client-id";
+import {
+  hasCustomDisplayName,
+  loadLocalProfile,
+  loadTabSessionId,
+  type LocalProfile,
+} from "@/lib/client-id";
 import type { FavoriteItem, MediaItem } from "@/lib/types";
 
 export default function FavoritesPage() {
@@ -12,6 +18,7 @@ export default function FavoritesPage() {
   const [items, setItems] = useState<FavoriteItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [busyId, setBusyId] = useState<string | null>(null);
+  const [pendingItem, setPendingItem] = useState<MediaItem | null>(null);
 
   useEffect(() => {
     const profile = loadLocalProfile();
@@ -21,10 +28,9 @@ export default function FavoritesPage() {
       .finally(() => setLoading(false));
   }, []);
 
-  async function startParty(item: MediaItem) {
+  async function launchParty(item: MediaItem, profile: LocalProfile) {
     setBusyId(`${item.mediaType}:${item.id}`);
     try {
-      const profile = loadLocalProfile();
       const res = await fetch("/api/parties", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -43,6 +49,15 @@ export default function FavoritesPage() {
     } finally {
       setBusyId(null);
     }
+  }
+
+  function startParty(item: MediaItem) {
+    const profile = loadLocalProfile();
+    if (!hasCustomDisplayName(profile)) {
+      setPendingItem(item);
+      return;
+    }
+    launchParty(item, profile);
   }
 
   async function removeFavorite(item: MediaItem) {
@@ -66,6 +81,18 @@ export default function FavoritesPage() {
 
   return (
     <AppShell ambientBackdropPath={items[0]?.backdropPath ?? null}>
+      <DisplayNameModal
+        open={pendingItem !== null}
+        title="Pick your host name"
+        subtitle="Set the display name friends will see in your Watch Party. Saved in your browser automatically."
+        confirmLabel="Start Watch Party"
+        onClose={() => setPendingItem(null)}
+        onConfirm={(updated) => {
+          const item = pendingItem;
+          setPendingItem(null);
+          if (item) launchParty(item, updated);
+        }}
+      />
       <div className="mx-auto max-w-[1520px] space-y-6 px-4 sm:px-6 lg:px-12">
         <div>
           <h1 className="text-3xl font-extrabold tracking-tight text-white">
