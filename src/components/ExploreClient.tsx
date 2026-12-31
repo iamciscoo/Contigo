@@ -6,6 +6,7 @@ import { MagnifyingGlass } from "@phosphor-icons/react";
 import { AppShell } from "./AppShell";
 import { PosterCard } from "./PosterCard";
 import { ProviderStrip } from "./ProviderStrip";
+import { RevealSection } from "./RevealSection";
 import { loadLocalProfile, loadTabSessionId } from "@/lib/client-id";
 import type {
   FavoriteItem,
@@ -203,18 +204,20 @@ export function ExploreClient({
 
         {/* Provider Filter Rail */}
         {!initialQuery && providers.length > 0 && (
-          <ProviderStrip
-            providers={providers}
-            activeProviderId={providerId}
-            onSelectProvider={(nextProvider) =>
-              applyFilter(mediaType, genreId, nextProvider)
-            }
-          />
+          <RevealSection staggerSelector="[data-gsap-item]" staggerSec={0.03}>
+            <ProviderStrip
+              providers={providers}
+              activeProviderId={providerId}
+              onSelectProvider={(nextProvider) =>
+                applyFilter(mediaType, genreId, nextProvider)
+              }
+            />
+          </RevealSection>
         )}
 
         {!initialQuery && (
-          <div className="flex flex-wrap items-center gap-2">
-            <div className="glass-panel inline-flex rounded-full p-1">
+          <div className="no-scrollbar touch-rail flex flex-nowrap items-center gap-2 overflow-x-auto pb-1 sm:flex-wrap sm:overflow-visible sm:pb-0">
+            <div className="glass-panel inline-flex shrink-0 snap-start rounded-full p-1">
               {(["movie", "tv"] as const).map((t) => (
                 <button
                   key={t}
@@ -234,7 +237,7 @@ export function ExploreClient({
             <button
               type="button"
               onClick={() => applyFilter(mediaType, undefined, providerId)}
-              className={`btn-tactile rounded-full px-3.5 py-2 text-xs font-medium ${
+              className={`btn-tactile shrink-0 snap-start rounded-full px-3.5 py-2 text-xs font-medium ${
                 !genreId
                   ? "bg-[#FF5C93]/18 text-[#ffb3cd] ring-1 ring-[#FF5C93]/45"
                   : "glass-panel text-white/80 hover:border-white/25"
@@ -247,7 +250,7 @@ export function ExploreClient({
                 key={g.id}
                 type="button"
                 onClick={() => applyFilter(mediaType, g.id, providerId)}
-                className={`btn-tactile rounded-full px-3.5 py-2 text-xs font-medium ${
+                className={`btn-tactile shrink-0 snap-start rounded-full px-3.5 py-2 text-xs font-medium ${
                   genreId === g.id
                     ? "bg-[#FF5C93]/18 text-[#ffb3cd] ring-1 ring-[#FF5C93]/45"
                     : "glass-panel text-white/80 hover:border-white/25"
@@ -279,19 +282,25 @@ export function ExploreClient({
             No titles found matching this filter.
           </div>
         ) : (
-          <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6">
-            {items.map((item) => (
-              <PosterCard
-                key={`${item.mediaType}:${item.id}`}
-                item={item}
-                fluid
-                favorited={favorites.has(`${item.mediaType}:${item.id}`)}
-                creatingParty={busyId === `${item.mediaType}:${item.id}`}
-                onStartParty={startParty}
-                onToggleFavorite={toggleFavorite}
-              />
-            ))}
-          </div>
+          <RevealSection
+            staggerSelector="[data-gsap-item]"
+            staggerSec={0.03}
+            refreshKey={`${mediaType}:${genreId ?? "all"}:${providerId ?? "all"}:${initialQuery}:${items.length}`}
+          >
+            <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6">
+              {items.map((item) => (
+                <PosterCard
+                  key={`${item.mediaType}:${item.id}`}
+                  item={item}
+                  fluid
+                  favorited={favorites.has(`${item.mediaType}:${item.id}`)}
+                  creatingParty={busyId === `${item.mediaType}:${item.id}`}
+                  onStartParty={startParty}
+                  onToggleFavorite={toggleFavorite}
+                />
+              ))}
+            </div>
+          </RevealSection>
         )}
       </div>
     </AppShell>

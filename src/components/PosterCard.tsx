@@ -30,8 +30,11 @@ export function PosterCard({
 
   return (
     <div
+      data-gsap-item=""
       className={
-        fluid ? "w-full" : "w-[148px] shrink-0 sm:w-[172px] lg:w-[196px]"
+        fluid
+          ? "w-full"
+          : "w-[148px] shrink-0 snap-start sm:w-[172px] lg:w-[196px]"
       }
     >
       <div className="poster-card relative aspect-[2/3] w-full overflow-hidden rounded-xl border border-white/[0.08] bg-white/[0.04] shadow-xl shadow-black/45">
@@ -60,6 +63,30 @@ export function PosterCard({
             <Star size={11} weight="fill" className="text-[#FF5C93]" />
             {item.voteAverage.toFixed(1)}
           </span>
+        )}
+
+        {/* Touch-friendly quick-favorite action on mobile viewports */}
+        {onToggleFavorite && (
+          <button
+            type="button"
+            aria-label={
+              favorited
+                ? `Remove ${item.title} from My List`
+                : `Add ${item.title} to My List`
+            }
+            onClick={(e) => {
+              e.preventDefault();
+              e.stopPropagation();
+              onToggleFavorite(item);
+            }}
+            className={`btn-tactile absolute right-2 top-2 z-10 inline-flex h-8 w-8 items-center justify-center rounded-full border backdrop-blur-md lg:hidden ${
+              favorited
+                ? "border-[#FF5C93]/70 bg-[#FF5C93]/25 text-[#FF5C93]"
+                : "border-white/20 bg-black/55 text-white/90"
+            }`}
+          >
+            <Heart size={14} weight={favorited ? "fill" : "regular"} />
+          </button>
         )}
 
         {/* Hover action overlay (fine-pointer desktop) */}

@@ -21,7 +21,7 @@ export function ProviderStrip({
 
   return (
     <section>
-      <div className="mb-3 flex items-center justify-between">
+      <div data-gsap-heading="" className="mb-3 flex items-center justify-between">
         <h2 className="text-lg font-semibold tracking-tight text-white drop-shadow sm:text-xl">
           {title}
         </h2>
@@ -37,7 +37,7 @@ export function ProviderStrip({
       </div>
 
       <div className="rail-mask -mx-4 px-4 sm:-mx-6 sm:px-6 lg:-mx-12 lg:px-12">
-        <div className="no-scrollbar flex gap-4 overflow-x-auto py-2 sm:gap-5">
+        <div className="no-scrollbar touch-rail flex gap-4 overflow-x-auto py-2 sm:gap-5">
           {providers.map((provider) => {
             const active = activeProviderId === provider.id;
             const iconUrl = `https://image.tmdb.org/t/p/w185${provider.logoPath}`;
@@ -72,11 +72,12 @@ export function ProviderStrip({
               return (
                 <button
                   key={provider.id}
+                  data-gsap-item=""
                   type="button"
                   onClick={() =>
                     onSelectProvider(active ? undefined : provider.id)
                   }
-                  className="btn-tactile flex shrink-0 flex-col items-center focus:outline-none"
+                  className="btn-tactile flex shrink-0 snap-start flex-col items-center focus:outline-none"
                 >
                   {tileContent}
                 </button>
@@ -86,8 +87,9 @@ export function ProviderStrip({
             return (
               <Link
                 key={provider.id}
+                data-gsap-item=""
                 href={`/explore?provider=${provider.id}`}
-                className="btn-tactile flex shrink-0 flex-col items-center focus:outline-none"
+                className="btn-tactile flex shrink-0 snap-start flex-col items-center focus:outline-none"
               >
                 {tileContent}
               </Link>

@@ -3,7 +3,12 @@
 import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
+import {
+  useEffect,
+  useRef,
+  useState,
+  type PointerEvent as ReactPointerEvent,
+} from "react";
 import {
   CalendarBlank,
   Check,
@@ -21,8 +26,15 @@ import { PosterRail } from "./PosterRail";
 import { ProviderStrip } from "./ProviderStrip";
 import { RevealSection } from "./RevealSection";
 import { loadLocalProfile, loadTabSessionId } from "@/lib/client-id";
+import { ensureGsapRegistered, gsap, ScrollTrigger } from "@/lib/gsap";
 import { formatClock } from "@/lib/sync";
 import { genreNamesFromIds } from "@/lib/tmdb-shared";
+import {
+  applyRubberBand,
+  resolveSwipeAxis,
+  resolveSwipeStep,
+  type SwipeAxis,
+} from "@/lib/touch-gestures";
 import type {
   FavoriteItem,
   HomeCatalog,
@@ -42,8 +54,60 @@ export function HomeClient({ catalog }: { catalog: HomeCatalog }) {
   const [quickId, setQuickId] = useState("550");
   const [quickType, setQuickType] = useState<MediaType>("movie");
 
+  const heroSectionRef = useRef<HTMLElement | null>(null);
+  const heroMediaRef = useRef<HTMLDivElement | null>(null);
+  const heroContentRef = useRef<HTMLDivElement | null>(null);
+  const heroSwipeRef = useRef<HTMLDivElement | null>(null);
+  const swipeStateRef = useRef<{
+    pointerId: number | null;
+    startX: number;
+    startY: number;
+    lastDx: number;
+    startTime: number;
+    axis: SwipeAxis;
+  }>({
+    pointerId: null,
+    startX: 0,
+    startY: 0,
+    lastDx: 0,
+    startTime: 0,
+    axis: null,
+  });
+
   const slideCount = catalog.heroItems.length;
   const activeHero = catalog.heroItems[heroIndex] ?? null;
+
+  // GSAP ScrollTrigger parallax depth on hero backdrop and foreground content.
+  useEffect(() => {
+    const section = heroSectionRef.current;
+    const media = heroMediaRef.current;
+    const content = heroContentRef.current;
+    if (!section || !media || !content) return;
+
+    ensureGsapRegistered();
+
+    const mm = gsap.matchMedia();
+    mm.add("(prefers-reduced-motion: no-preference)", () => {
+      const tl = gsap.timeline({
+        scrollTrigger: {
+          trigger: section,
+          start: "top top",
+          end: "bottom top",
+          scrub: 0.35,
+          invalidateOnRefresh: true,
+        },
+      });
+      tl.to(media, { yPercent: 14, scale: 1.08, ease: "none" }, 0);
+      tl.to(content, { y: -28, opacity: 0.3, ease: "none" }, 0);
+
+      return () => {
+        tl.scrollTrigger?.kill();
+        tl.kill();
+      };
+    });
+
+    return () => mm.revert();
+  }, [Boolean(activeHero)]);
 
   useEffect(() => {
     if (slideCount <= 1 || heroPaused) return;
@@ -57,7 +121,10 @@ export function HomeClient({ catalog }: { catalog: HomeCatalog }) {
     const profile = loadLocalProfile();
     fetch(`/api/progress?clientId=${encodeURIComponent(profile.clientId)}`)
       .then((r) => r.json())
-      .then((d) => setProgress(d.items ?? []))
+      .then((d) => {
+        setProgress(d.items ?? []);
+        requestAnimationFrame(() => ScrollTrigger.refresh());
+      })
       .catch(() => {});
 
     fetch(`/api/favorites?clientId=${encodeURIComponent(profile.clientId)}`)
@@ -68,6 +135,108 @@ export function HomeClient({ catalog }: { catalog: HomeCatalog }) {
       })
       .catch(() => {});
   }, []);
+
+  function handleHeroPointerDown(e: ReactPointerEvent<HTMLElement>) {
+    if (slideCount <= 1 || e.pointerType === "mouse" || !e.isPrimary) return;
+    if (swipeStateRef.current.pointerId !== null) return;
+    const target = e.target as HTMLElement | null;
+    if (target?.closest("button,a,input")) return;
+
+    swipeStateRef.current = {
+      pointerId: e.pointerId,
+      startX: e.clientX,
+      startY: e.clientY,
+      lastDx: 0,
+      startTime: performance.now(),
+      axis: null,
+    };
+    setHeroPaused(true);
+  }
+
+  function handleHeroPointerMove(e: ReactPointerEvent<HTMLElement>) {
+    const state = swipeStateRef.current;
+    if (state.pointerId !== e.pointerId) return;
+
+    const dx = e.clientX - state.startX;
+    const dy = e.clientY - state.startY;
+    if (state.axis === null) {
+      const nextAxis = resolveSwipeAxis(dx, dy);
+      if (nextAxis === null) return;
+      state.axis = nextAxis;
+      if (nextAxis === "x") {
+        try {
+          e.currentTarget.setPointerCapture(e.pointerId);
+        } catch {
+          // Ignore capture errors on synthetic touch events.
+        }
+      }
+    }
+
+    if (state.axis !== "x") return;
+    state.lastDx = dx;
+    if (heroSwipeRef.current) {
+      gsap.set(heroSwipeRef.current, { x: applyRubberBand(dx, 92) });
+    }
+  }
+
+  function finishHeroSwipe(e: ReactPointerEvent<HTMLElement>, cancelled = false) {
+    const state = swipeStateRef.current;
+    if (state.pointerId !== e.pointerId) return;
+
+    const dx = state.lastDx;
+    const elapsed = performance.now() - state.startTime;
+    const wasHorizontal = state.axis === "x";
+    swipeStateRef.current.pointerId = null;
+    swipeStateRef.current.axis = null;
+    swipeStateRef.current.lastDx = 0;
+
+    if (e.currentTarget.hasPointerCapture?.(e.pointerId)) {
+      try {
+        e.currentTarget.releasePointerCapture(e.pointerId);
+      } catch {
+        // Ignore if capture already ended.
+      }
+    }
+
+    setHeroPaused(false);
+    const layer = heroSwipeRef.current;
+    if (!wasHorizontal || !layer) return;
+
+    const step = cancelled ? 0 : resolveSwipeStep(dx, elapsed);
+    const reduceMotion =
+      typeof window !== "undefined" &&
+      window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+    if (step !== 0) {
+      setHeroIndex((prev) => (prev + step + slideCount) % slideCount);
+      if (reduceMotion) {
+        gsap.set(layer, { x: 0 });
+      } else {
+        gsap.fromTo(
+          layer,
+          { x: step * 28 },
+          {
+            x: 0,
+            duration: 0.36,
+            ease: "power3.out",
+            clearProps: "transform",
+          }
+        );
+      }
+      return;
+    }
+
+    if (reduceMotion) {
+      gsap.set(layer, { x: 0 });
+    } else {
+      gsap.to(layer, {
+        x: 0,
+        duration: 0.32,
+        ease: "power3.out",
+        clearProps: "transform",
+      });
+    }
+  }
 
   async function startParty(params: {
     mediaType: MediaType;
@@ -159,29 +328,46 @@ export function HomeClient({ catalog }: { catalog: HomeCatalog }) {
           </div>
         )}
 
-        {/* Full-bleed CineJoy-inspired Hero Carousel */}
+        {/* Full-bleed CineJoy-inspired Hero Carousel with GSAP Scroll Parallax + Mobile Swipe */}
         {activeHero ? (
           <section
+            ref={heroSectionRef}
             onMouseEnter={() => setHeroPaused(true)}
             onMouseLeave={() => setHeroPaused(false)}
-            className="relative flex min-h-[76dvh] max-h-[800px] w-full items-end overflow-hidden"
+            onPointerDown={handleHeroPointerDown}
+            onPointerMove={handleHeroPointerMove}
+            onPointerUp={(e) => finishHeroSwipe(e, false)}
+            onPointerCancel={(e) => finishHeroSwipe(e, true)}
+            className="hero-swipe-zone relative flex min-h-[76dvh] max-h-[800px] w-full items-end overflow-hidden"
           >
-            {heroBackdrop && (
-              <Image
-                key={heroBackdrop}
-                src={heroBackdrop}
-                alt={activeHero.title}
-                fill
-                priority
-                sizes="100vw"
-                className="hero-mask object-cover object-center transition-opacity duration-500"
-              />
-            )}
+            <div
+              ref={heroMediaRef}
+              className="pointer-events-none absolute inset-0 will-change-transform"
+            >
+              {heroBackdrop && (
+                <Image
+                  key={heroBackdrop}
+                  src={heroBackdrop}
+                  alt={activeHero.title}
+                  fill
+                  priority
+                  sizes="100vw"
+                  className="hero-mask object-cover object-center transition-opacity duration-500"
+                />
+              )}
+            </div>
             <div className="pointer-events-none absolute inset-0 bg-gradient-to-r from-black/68 via-black/22 to-transparent" />
             <div className="pointer-events-none absolute inset-x-0 top-0 h-32 bg-gradient-to-b from-black/35 to-transparent" />
 
-            <div className="relative z-10 mx-auto flex w-full max-w-[1520px] flex-col justify-between gap-6 px-4 pb-10 pt-28 sm:px-6 lg:flex-row lg:items-end lg:px-12 lg:pb-14">
-              <div key={`${activeHero.mediaType}:${activeHero.id}`} className="max-w-2xl">
+            <div
+              ref={heroContentRef}
+              className="relative z-10 mx-auto flex w-full max-w-[1520px] flex-col justify-between gap-6 px-4 pb-10 pt-28 will-change-transform sm:px-6 lg:flex-row lg:items-end lg:px-12 lg:pb-14"
+            >
+              <div
+                ref={heroSwipeRef}
+                key={`${activeHero.mediaType}:${activeHero.id}`}
+                className="max-w-2xl will-change-transform"
+              >
                 <div className="hero-stagger hero-stagger-1 mb-4 inline-flex items-center gap-2 rounded-full bg-black/35 px-3 py-1 text-xs font-semibold text-[#FF5C93] backdrop-blur-md ring-1 ring-white/20">
                   <span className="h-1.5 w-1.5 rounded-full bg-[#FF5C93]" />
                   <span>#{heroIndex + 1} Trending on Contigo</span>
@@ -291,10 +477,10 @@ export function HomeClient({ catalog }: { catalog: HomeCatalog }) {
                 </div>
               </div>
 
-              {/* Hero Carousel Dots with smooth progress fill */}
+              {/* Hero Carousel Dots with generous touch targets and smooth progress fill */}
               {slideCount > 1 && (
                 <div
-                  className="flex items-center gap-2 self-start lg:self-end"
+                  className="flex items-center gap-1 self-start lg:self-end"
                   role="tablist"
                   aria-label="Featured slides"
                 >
@@ -308,20 +494,24 @@ export function HomeClient({ catalog }: { catalog: HomeCatalog }) {
                         aria-selected={current}
                         aria-label={`Show ${slide.title}`}
                         onClick={() => setHeroIndex(idx)}
-                        className={`btn-tactile relative h-2 overflow-hidden rounded-full ${
-                          current
-                            ? "w-8 bg-white/30"
-                            : "w-2 bg-white/40 hover:bg-white/70"
-                        }`}
+                        className="btn-tactile inline-flex h-8 items-center justify-center px-1 focus:outline-none"
                       >
-                        {current && (
-                          <span
-                            key={`fill-${heroIndex}-${heroPaused ? "p" : "r"}`}
-                            className={`absolute inset-0 rounded-full bg-white ${
-                              heroPaused ? "" : "hero-dot-fill"
-                            }`}
-                          />
-                        )}
+                        <span
+                          className={`relative block h-2 overflow-hidden rounded-full transition-[width,background-color] duration-200 ${
+                            current
+                              ? "w-8 bg-white/30"
+                              : "w-2 bg-white/40 hover:bg-white/70"
+                          }`}
+                        >
+                          {current && (
+                            <span
+                              key={`fill-${heroIndex}-${heroPaused ? "p" : "r"}`}
+                              className={`absolute inset-0 rounded-full bg-white ${
+                                heroPaused ? "" : "hero-dot-fill"
+                              }`}
+                            />
+                          )}
+                        </span>
                       </button>
                     );
                   })}
@@ -381,12 +571,14 @@ export function HomeClient({ catalog }: { catalog: HomeCatalog }) {
 
         {/* Browse by Provider (CineJoy signature) + Genre Quick Strip + Continue Watching */}
         <div className="mx-auto max-w-[1520px] space-y-8 px-4 sm:px-6 lg:px-12">
-          <ProviderStrip providers={catalog.providers} />
+          <RevealSection staggerSelector="[data-gsap-item]" staggerSec={0.03}>
+            <ProviderStrip providers={catalog.providers} />
+          </RevealSection>
 
-          <div className="no-scrollbar flex items-center gap-2 overflow-x-auto pb-1">
+          <div className="no-scrollbar touch-rail flex items-center gap-2 overflow-x-auto pb-1">
             <Link
               href="/party"
-              className="btn-tactile inline-flex shrink-0 items-center gap-2 rounded-full bg-[#FF5C93]/18 px-4 py-2 text-xs font-semibold text-[#ffb3cd] ring-1 ring-[#FF5C93]/45 backdrop-blur-md hover:bg-[#FF5C93]/28"
+              className="btn-tactile inline-flex shrink-0 snap-start items-center gap-2 rounded-full bg-[#FF5C93]/18 px-4 py-2 text-xs font-semibold text-[#ffb3cd] ring-1 ring-[#FF5C93]/45 backdrop-blur-md hover:bg-[#FF5C93]/28"
             >
               <UsersThree size={15} weight="fill" className="text-[#FF5C93]" />
               <span>Join or Create Party</span>
@@ -395,7 +587,7 @@ export function HomeClient({ catalog }: { catalog: HomeCatalog }) {
               <Link
                 key={cat.id}
                 href={`/explore?type=movie&genre=${cat.id}`}
-                className="glass-panel btn-tactile shrink-0 rounded-full px-4 py-2 text-xs font-medium text-white/85 hover:border-white/30 hover:text-white"
+                className="glass-panel btn-tactile shrink-0 snap-start rounded-full px-4 py-2 text-xs font-medium text-white/85 hover:border-white/30 hover:text-white"
               >
                 {cat.name}
               </Link>
@@ -403,8 +595,14 @@ export function HomeClient({ catalog }: { catalog: HomeCatalog }) {
           </div>
 
           {progress.length > 0 && (
-            <RevealSection>
-              <div className="mb-3 flex items-center justify-between">
+            <RevealSection
+              staggerSelector="[data-gsap-item]"
+              refreshKey={progress.length}
+            >
+              <div
+                data-gsap-heading=""
+                className="mb-3 flex items-center justify-between"
+              >
                 <h2 className="text-lg font-semibold text-white">
                   Continue Watching
                 </h2>
@@ -435,6 +633,7 @@ export function HomeClient({ catalog }: { catalog: HomeCatalog }) {
                   return (
                     <button
                       key={`${item.mediaType}:${item.tmdbId}`}
+                      data-gsap-item=""
                       type="button"
                       onClick={() =>
                         startParty({
@@ -487,9 +686,9 @@ export function HomeClient({ catalog }: { catalog: HomeCatalog }) {
           )}
         </div>
 
-        {/* Scroll-Revealed 2:3 Cinema Poster Rails */}
+        {/* GSAP Scroll-Revealed 2:3 Cinema Poster Rails */}
         <div className="mx-auto max-w-[1600px] space-y-9">
-          <RevealSection>
+          <RevealSection staggerSelector="[data-gsap-item]">
             <PosterRail
               title="Trending Movies"
               viewAllHref="/explore?type=movie"
@@ -509,7 +708,7 @@ export function HomeClient({ catalog }: { catalog: HomeCatalog }) {
             />
           </RevealSection>
 
-          <RevealSection delayMs={40}>
+          <RevealSection staggerSelector="[data-gsap-item]" delayMs={40}>
             <PosterRail
               title="Trending Series"
               viewAllHref="/explore?type=tv"
@@ -531,7 +730,7 @@ export function HomeClient({ catalog }: { catalog: HomeCatalog }) {
             />
           </RevealSection>
 
-          <RevealSection delayMs={60}>
+          <RevealSection staggerSelector="[data-gsap-item]" delayMs={60}>
             <PosterRail
               title="Top Rated Cinema"
               viewAllHref="/explore?type=movie"
@@ -551,7 +750,7 @@ export function HomeClient({ catalog }: { catalog: HomeCatalog }) {
             />
           </RevealSection>
 
-          <RevealSection delayMs={80}>
+          <RevealSection staggerSelector="[data-gsap-item]" delayMs={80}>
             <PosterRail
               title="Popular Right Now"
               viewAllHref="/explore?type=movie"

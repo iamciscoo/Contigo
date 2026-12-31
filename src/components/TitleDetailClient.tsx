@@ -3,7 +3,7 @@
 import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   Check,
   CheckCircle,
@@ -15,7 +15,9 @@ import {
 } from "@phosphor-icons/react";
 import { AppShell } from "./AppShell";
 import { PosterCard } from "./PosterCard";
+import { RevealSection } from "./RevealSection";
 import { loadLocalProfile, loadTabSessionId } from "@/lib/client-id";
+import { ensureGsapRegistered, gsap, ScrollTrigger } from "@/lib/gsap";
 import type {
   BeamCubeAvailability,
   EpisodeItem,
@@ -48,6 +50,10 @@ export function TitleDetailClient({
   const [endsAt, setEndsAt] = useState<string>("");
   const [error, setError] = useState<string | null>(null);
 
+  const heroSectionRef = useRef<HTMLElement | null>(null);
+  const heroMediaRef = useRef<HTMLDivElement | null>(null);
+  const heroContentRef = useRef<HTMLDivElement | null>(null);
+
   const title = details?.title ?? availability.title ?? `Title #${tmdbId}`;
   const backdropUrl = details?.backdropPath
     ? `https://image.tmdb.org/t/p/w1280${details.backdropPath}`
@@ -55,6 +61,37 @@ export function TitleDetailClient({
   const logoUrl = details?.logoPath
     ? `https://image.tmdb.org/t/p/w500${details.logoPath}`
     : null;
+
+  useEffect(() => {
+    const section = heroSectionRef.current;
+    const media = heroMediaRef.current;
+    const content = heroContentRef.current;
+    if (!section || !media || !content) return;
+
+    ensureGsapRegistered();
+
+    const mm = gsap.matchMedia();
+    mm.add("(prefers-reduced-motion: no-preference)", () => {
+      const tl = gsap.timeline({
+        scrollTrigger: {
+          trigger: section,
+          start: "top top",
+          end: "bottom top",
+          scrub: 0.35,
+          invalidateOnRefresh: true,
+        },
+      });
+      tl.to(media, { yPercent: 14, scale: 1.08, ease: "none" }, 0);
+      tl.to(content, { y: -24, opacity: 0.35, ease: "none" }, 0);
+
+      return () => {
+        tl.scrollTrigger?.kill();
+        tl.kill();
+      };
+    });
+
+    return () => mm.revert();
+  }, [tmdbId, mediaType]);
 
   useEffect(() => {
     if (details?.runtime) {
@@ -93,6 +130,7 @@ export function TitleDetailClient({
     ]);
     setEpisodes(detailRes.episodes ?? []);
     setAvailability(checkRes);
+    requestAnimationFrame(() => ScrollTrigger.refresh());
   }
 
   async function launchParty(epOverride?: number) {
@@ -165,22 +203,33 @@ export function TitleDetailClient({
       ambientBackdropPath={details?.backdropPath ?? null}
     >
       <div className="space-y-10">
-        {/* Full-bleed Cinema Detail Hero */}
-        <section className="relative flex min-h-[70dvh] w-full items-end overflow-hidden">
-          {backdropUrl && (
-            <Image
-              src={backdropUrl}
-              alt={title}
-              fill
-              priority
-              sizes="100vw"
-              className="hero-mask object-cover object-center"
-            />
-          )}
+        {/* Full-bleed Cinema Detail Hero with GSAP Scroll Parallax */}
+        <section
+          ref={heroSectionRef}
+          className="relative flex min-h-[70dvh] w-full items-end overflow-hidden"
+        >
+          <div
+            ref={heroMediaRef}
+            className="pointer-events-none absolute inset-0 will-change-transform"
+          >
+            {backdropUrl && (
+              <Image
+                src={backdropUrl}
+                alt={title}
+                fill
+                priority
+                sizes="100vw"
+                className="hero-mask object-cover object-center"
+              />
+            )}
+          </div>
           <div className="pointer-events-none absolute inset-0 bg-gradient-to-r from-black/75 via-black/32 to-transparent" />
           <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/42 via-transparent to-black/25" />
 
-          <div className="relative z-10 mx-auto w-full max-w-[1520px] px-4 pb-10 pt-28 sm:px-6 lg:px-12">
+          <div
+            ref={heroContentRef}
+            className="relative z-10 mx-auto w-full max-w-[1520px] px-4 pb-10 pt-28 will-change-transform sm:px-6 lg:px-12"
+          >
             {error && (
               <div className="mb-5 flex max-w-xl items-center gap-2 rounded-2xl border border-rose-500/35 bg-rose-950/50 px-4 py-3 text-sm text-rose-100">
                 <WarningCircle size={18} weight="fill" />
@@ -323,207 +372,231 @@ export function TitleDetailClient({
         <div className="mx-auto max-w-[1520px] space-y-10 px-4 sm:px-6 lg:px-12">
           {/* Structured CineJoy-style Specs Strip */}
           {details && (
-            <section className="glass-panel grid grid-cols-2 divide-y divide-white/[0.06] overflow-hidden rounded-3xl sm:grid-cols-4 sm:divide-x sm:divide-y-0">
-              <SpecCell
-                label="Runtime"
-                value={
-                  runtimeLabel
-                    ? endsAt
-                      ? `${runtimeLabel} (Ends ${endsAt})`
-                      : runtimeLabel
-                    : "N/A"
-                }
-              />
-              <SpecCell
-                label="Release Date"
-                value={details.releaseDate || details.releaseYear || "N/A"}
-              />
-              <SpecCell
-                label="Language"
-                value={details.originalLanguage || "EN"}
-              />
-              <SpecCell
-                label="Format"
-                value={
-                  mediaType === "tv"
-                    ? `${details.numberOfSeasons ?? 1} Seasons`
-                    : "Feature Film"
-                }
-              />
-            </section>
+            <RevealSection staggerSelector="[data-gsap-item]" staggerSec={0.05}>
+              <section className="glass-panel grid grid-cols-2 divide-y divide-white/[0.06] overflow-hidden rounded-3xl sm:grid-cols-4 sm:divide-x sm:divide-y-0">
+                <SpecCell
+                  label="Runtime"
+                  value={
+                    runtimeLabel
+                      ? endsAt
+                        ? `${runtimeLabel} (Ends ${endsAt})`
+                        : runtimeLabel
+                      : "N/A"
+                  }
+                />
+                <SpecCell
+                  label="Release Date"
+                  value={details.releaseDate || details.releaseYear || "N/A"}
+                />
+                <SpecCell
+                  label="Language"
+                  value={details.originalLanguage || "EN"}
+                />
+                <SpecCell
+                  label="Format"
+                  value={
+                    mediaType === "tv"
+                      ? `${details.numberOfSeasons ?? 1} Seasons`
+                      : "Feature Film"
+                  }
+                />
+              </section>
+            </RevealSection>
           )}
 
           {/* Episodes Selector (for TV Series) */}
           {mediaType === "tv" && (
-            <section className="space-y-4">
-              <div className="flex flex-wrap items-center justify-between gap-3">
-                <h2 className="text-xl font-semibold text-white">Episodes</h2>
-                {details?.seasons && details.seasons.length > 0 && (
-                  <div className="flex flex-wrap gap-2">
-                    {details.seasons.map((s) => (
-                      <button
-                        key={s.seasonNumber}
-                        type="button"
-                        onClick={() => selectSeason(s.seasonNumber)}
-                        className={`btn-tactile rounded-full px-4 py-1.5 text-xs font-semibold ${
-                          season === s.seasonNumber
-                            ? "bg-white text-[#07070b]"
-                            : "bg-white/[0.07] text-white/75 hover:bg-white/14"
-                        }`}
-                      >
-                        Season {s.seasonNumber}
-                      </button>
-                    ))}
+            <RevealSection
+              staggerSelector="[data-gsap-item]"
+              refreshKey={`${season}:${episodes.length}`}
+            >
+              <section className="space-y-4">
+                <div
+                  data-gsap-heading=""
+                  className="flex flex-wrap items-center justify-between gap-3"
+                >
+                  <h2 className="text-xl font-semibold text-white">Episodes</h2>
+                  {details?.seasons && details.seasons.length > 0 && (
+                    <div className="no-scrollbar touch-rail flex max-w-full flex-nowrap gap-2 overflow-x-auto pb-1 sm:flex-wrap sm:overflow-visible sm:pb-0">
+                      {details.seasons.map((s) => (
+                        <button
+                          key={s.seasonNumber}
+                          type="button"
+                          onClick={() => selectSeason(s.seasonNumber)}
+                          className={`btn-tactile shrink-0 snap-start rounded-full px-4 py-1.5 text-xs font-semibold ${
+                            season === s.seasonNumber
+                              ? "bg-white text-[#07070b]"
+                              : "bg-white/[0.07] text-white/75 hover:bg-white/14"
+                          }`}
+                        >
+                          Season {s.seasonNumber}
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </div>
+
+                {episodes.length > 0 ? (
+                  <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
+                    {episodes.map((ep) => {
+                      const stillUrl = ep.stillPath
+                        ? `https://image.tmdb.org/t/p/w500${ep.stillPath}`
+                        : details?.backdropPath
+                          ? `https://image.tmdb.org/t/p/w780${details.backdropPath}`
+                          : null;
+                      const isFallbackArt = !ep.stillPath && Boolean(stillUrl);
+
+                      return (
+                        <div
+                          key={ep.episodeNumber}
+                          data-gsap-item=""
+                          className="episode-card glass-panel flex flex-col justify-between overflow-hidden rounded-2xl"
+                        >
+                          <div>
+                            {/* 16:9 Episode Thumbnail */}
+                            <div className="relative aspect-video w-full overflow-hidden bg-black/40">
+                              {stillUrl ? (
+                                <Image
+                                  src={stillUrl}
+                                  alt={ep.name}
+                                  fill
+                                  sizes="(max-width: 768px) 100vw, 440px"
+                                  className={`episode-img object-cover ${
+                                    isFallbackArt ? "scale-105 brightness-75 blur-[1.5px]" : ""
+                                  }`}
+                                />
+                              ) : (
+                                <div className="flex h-full w-full items-center justify-center bg-gradient-to-br from-white/10 to-black/50 font-mono text-2xl font-bold text-white/30">
+                                  E{String(ep.episodeNumber).padStart(2, "0")}
+                                </div>
+                              )}
+                              <div className="absolute inset-0 bg-gradient-to-t from-black/85 via-black/15 to-transparent" />
+
+                              <span className="absolute left-3 bottom-2.5 rounded-full bg-black/65 px-2.5 py-0.5 font-mono text-[11px] font-bold text-[#FF5C93] backdrop-blur-md">
+                                S{String(ep.seasonNumber).padStart(2, "0")}E
+                                {String(ep.episodeNumber).padStart(2, "0")}
+                              </span>
+                              {ep.runtime && (
+                                <span className="absolute right-3 top-2.5 rounded-full bg-black/60 px-2.5 py-0.5 text-[11px] font-medium text-white/90 backdrop-blur-md">
+                                  {ep.runtime}m
+                                </span>
+                              )}
+                            </div>
+
+                            <div className="p-4 pb-2">
+                              <p className="line-clamp-1 text-sm font-bold text-white">
+                                {ep.name}
+                              </p>
+                              {ep.overview ? (
+                                <p className="mt-1.5 line-clamp-2 text-xs leading-relaxed text-white/65">
+                                  {ep.overview}
+                                </p>
+                              ) : (
+                                <p className="mt-1.5 text-xs text-white/45">
+                                  {ep.airDate
+                                    ? `Airs ${ep.airDate}`
+                                    : "Ready to watch together."}
+                                </p>
+                              )}
+                            </div>
+                          </div>
+
+                          <div className="flex items-center gap-2 p-4 pt-3">
+                            <button
+                              type="button"
+                              onClick={() => launchParty(ep.episodeNumber)}
+                              className="btn-tactile inline-flex flex-1 items-center justify-center gap-1.5 rounded-full bg-white px-3 py-2 text-xs font-bold text-[#07070b] hover:bg-white/90"
+                            >
+                              <UsersThree size={14} weight="fill" />
+                              <span>Watch Together</span>
+                            </button>
+                            <Link
+                              href={`/watch/tv/${tmdbId}?s=${ep.seasonNumber}&e=${ep.episodeNumber}`}
+                              className="btn-tactile rounded-full bg-white/12 px-4 py-2 text-xs font-semibold text-white hover:bg-white/20"
+                            >
+                              Solo
+                            </Link>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                ) : (
+                  <div className="glass-panel rounded-2xl p-4 text-xs text-white/55">
+                    Launch a Watch Party for Season {season}, Episode 1 or
+                    switch episodes inside the room.
                   </div>
                 )}
-              </div>
-
-              {episodes.length > 0 ? (
-                <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
-                  {episodes.map((ep) => {
-                    const stillUrl = ep.stillPath
-                      ? `https://image.tmdb.org/t/p/w500${ep.stillPath}`
-                      : details?.backdropPath
-                        ? `https://image.tmdb.org/t/p/w780${details.backdropPath}`
-                        : null;
-                    const isFallbackArt = !ep.stillPath && Boolean(stillUrl);
-
-                    return (
-                      <div
-                        key={ep.episodeNumber}
-                        className="episode-card glass-panel flex flex-col justify-between overflow-hidden rounded-2xl"
-                      >
-                        <div>
-                          {/* 16:9 Episode Thumbnail */}
-                          <div className="relative aspect-video w-full overflow-hidden bg-black/40">
-                            {stillUrl ? (
-                              <Image
-                                src={stillUrl}
-                                alt={ep.name}
-                                fill
-                                sizes="(max-width: 768px) 100vw, 440px"
-                                className={`episode-img object-cover ${
-                                  isFallbackArt ? "scale-105 brightness-75 blur-[1.5px]" : ""
-                                }`}
-                              />
-                            ) : (
-                              <div className="flex h-full w-full items-center justify-center bg-gradient-to-br from-white/10 to-black/50 font-mono text-2xl font-bold text-white/30">
-                                E{String(ep.episodeNumber).padStart(2, "0")}
-                              </div>
-                            )}
-                            <div className="absolute inset-0 bg-gradient-to-t from-black/85 via-black/15 to-transparent" />
-
-                            <span className="absolute left-3 bottom-2.5 rounded-full bg-black/65 px-2.5 py-0.5 font-mono text-[11px] font-bold text-[#FF5C93] backdrop-blur-md">
-                              S{String(ep.seasonNumber).padStart(2, "0")}E
-                              {String(ep.episodeNumber).padStart(2, "0")}
-                            </span>
-                            {ep.runtime && (
-                              <span className="absolute right-3 top-2.5 rounded-full bg-black/60 px-2.5 py-0.5 text-[11px] font-medium text-white/90 backdrop-blur-md">
-                                {ep.runtime}m
-                              </span>
-                            )}
-                          </div>
-
-                          <div className="p-4 pb-2">
-                            <p className="line-clamp-1 text-sm font-bold text-white">
-                              {ep.name}
-                            </p>
-                            {ep.overview ? (
-                              <p className="mt-1.5 line-clamp-2 text-xs leading-relaxed text-white/65">
-                                {ep.overview}
-                              </p>
-                            ) : (
-                              <p className="mt-1.5 text-xs text-white/45">
-                                {ep.airDate
-                                  ? `Airs ${ep.airDate}`
-                                  : "Ready to watch together."}
-                              </p>
-                            )}
-                          </div>
-                        </div>
-
-                        <div className="flex items-center gap-2 p-4 pt-3">
-                          <button
-                            type="button"
-                            onClick={() => launchParty(ep.episodeNumber)}
-                            className="btn-tactile inline-flex flex-1 items-center justify-center gap-1.5 rounded-full bg-white px-3 py-2 text-xs font-bold text-[#07070b] hover:bg-white/90"
-                          >
-                            <UsersThree size={14} weight="fill" />
-                            <span>Watch Together</span>
-                          </button>
-                          <Link
-                            href={`/watch/tv/${tmdbId}?s=${ep.seasonNumber}&e=${ep.episodeNumber}`}
-                            className="btn-tactile rounded-full bg-white/12 px-4 py-2 text-xs font-semibold text-white hover:bg-white/20"
-                          >
-                            Solo
-                          </Link>
-                        </div>
-                      </div>
-                    );
-                  })}
-                </div>
-              ) : (
-                <div className="glass-panel rounded-2xl p-4 text-xs text-white/55">
-                  Launch a Watch Party for Season {season}, Episode 1 or
-                  switch episodes inside the room.
-                </div>
-              )}
-            </section>
+              </section>
+            </RevealSection>
           )}
 
           {/* Circular Cast Rail (CineJoy signature) */}
           {details?.cast && details.cast.length > 0 && (
-            <section>
-              <h2 className="mb-4 text-xl font-semibold text-white">Cast</h2>
-              <div className="no-scrollbar flex gap-5 overflow-x-auto pb-2">
-                {details.cast.map((actor) => (
-                  <div
-                    key={actor.id}
-                    className="flex w-24 shrink-0 flex-col items-center text-center sm:w-28"
-                  >
-                    <div className="relative h-24 w-24 overflow-hidden rounded-full border border-white/12 bg-white/[0.06] sm:h-28 sm:w-28">
-                      {actor.profilePath ? (
-                        <Image
-                          src={`https://image.tmdb.org/t/p/w342${actor.profilePath}`}
-                          alt={actor.name}
-                          fill
-                          sizes="120px"
-                          className="object-cover"
-                        />
-                      ) : (
-                        <div className="flex h-full w-full items-center justify-center text-sm font-bold text-white/40">
-                          {actor.name.slice(0, 2).toUpperCase()}
-                        </div>
-                      )}
+            <RevealSection staggerSelector="[data-gsap-item]" staggerSec={0.035}>
+              <section>
+                <h2
+                  data-gsap-heading=""
+                  className="mb-4 text-xl font-semibold text-white"
+                >
+                  Cast
+                </h2>
+                <div className="no-scrollbar touch-rail flex gap-5 overflow-x-auto pb-2">
+                  {details.cast.map((actor) => (
+                    <div
+                      key={actor.id}
+                      data-gsap-item=""
+                      className="flex w-24 shrink-0 snap-start flex-col items-center text-center sm:w-28"
+                    >
+                      <div className="relative h-24 w-24 overflow-hidden rounded-full border border-white/12 bg-white/[0.06] sm:h-28 sm:w-28">
+                        {actor.profilePath ? (
+                          <Image
+                            src={`https://image.tmdb.org/t/p/w342${actor.profilePath}`}
+                            alt={actor.name}
+                            fill
+                            sizes="120px"
+                            className="object-cover"
+                          />
+                        ) : (
+                          <div className="flex h-full w-full items-center justify-center text-sm font-bold text-white/40">
+                            {actor.name.slice(0, 2).toUpperCase()}
+                          </div>
+                        )}
+                      </div>
+                      <p className="mt-2 line-clamp-1 text-xs font-semibold text-white/90">
+                        {actor.name}
+                      </p>
+                      <p className="line-clamp-1 text-[11px] text-white/50">
+                        {actor.character}
+                      </p>
                     </div>
-                    <p className="mt-2 line-clamp-1 text-xs font-semibold text-white/90">
-                      {actor.name}
-                    </p>
-                    <p className="line-clamp-1 text-[11px] text-white/50">
-                      {actor.character}
-                    </p>
-                  </div>
-                ))}
-              </div>
-            </section>
+                  ))}
+                </div>
+              </section>
+            </RevealSection>
           )}
 
           {/* Recommendations 2:3 Poster Grid */}
           {details?.recommendations && details.recommendations.length > 0 && (
-            <section>
-              <h2 className="mb-4 text-xl font-semibold text-white">
-                You Might Also Like
-              </h2>
-              <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5">
-                {details.recommendations.map((rec) => (
-                  <PosterCard
-                    key={`${rec.mediaType}:${rec.id}`}
-                    item={rec}
-                    fluid
-                  />
-                ))}
-              </div>
-            </section>
+            <RevealSection staggerSelector="[data-gsap-item]">
+              <section>
+                <h2
+                  data-gsap-heading=""
+                  className="mb-4 text-xl font-semibold text-white"
+                >
+                  You Might Also Like
+                </h2>
+                <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5">
+                  {details.recommendations.map((rec) => (
+                    <PosterCard
+                      key={`${rec.mediaType}:${rec.id}`}
+                      item={rec}
+                      fluid
+                    />
+                  ))}
+                </div>
+              </section>
+            </RevealSection>
           )}
         </div>
       </div>
@@ -533,7 +606,7 @@ export function TitleDetailClient({
 
 function SpecCell({ label, value }: { label: string; value: string }) {
   return (
-    <div className="px-4 py-3.5">
+    <div data-gsap-item="" className="px-4 py-3.5">
       <p className="text-[11px] font-medium uppercase tracking-wider text-white/40">
         {label}
       </p>

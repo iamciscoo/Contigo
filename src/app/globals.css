@@ -26,6 +26,15 @@ body {
   color: #f6f6fa;
   min-height: 100dvh;
   overflow-x: hidden;
+  overscroll-behavior-x: none;
+}
+
+/* Native-grade touch responsiveness: zero 300ms tap delay and clean custom feedback */
+button,
+a,
+[role="button"] {
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
 }
 
 ::-webkit-scrollbar {
@@ -55,6 +64,24 @@ body {
   scrollbar-width: none;
 }
 
+/* Touch-optimized horizontal scroller: prevents accidental browser back-swipe and adds soft snap on coarse pointers */
+.touch-rail {
+  overscroll-behavior-x: contain;
+  -webkit-overflow-scrolling: touch;
+  scroll-padding-inline: 1rem;
+}
+
+@media (hover: none), (pointer: coarse) {
+  .touch-rail {
+    scroll-snap-type: x proximity;
+  }
+}
+
+/* Hero swipe container: keeps vertical scroll native while capturing horizontal swipes */
+.hero-swipe-zone {
+  touch-action: pan-y;
+}
+
 /* Luminous CineJoy-style frosted glass */
 .glass-pill {
   background: rgba(20, 17, 29, 0.56);
@@ -76,6 +103,14 @@ body {
     inset 0 1px 0 rgba(255, 255, 255, 0.08);
 }
 
+/* Adaptive top header glass scrim on scroll */
+.header-bar {
+  transition:
+    background-color 240ms var(--ease-out),
+    padding 240ms var(--ease-out),
+    backdrop-filter 240ms var(--ease-out);
+}
+
 /* Emil Kowalski tactile button press: explicit properties, snappy ease-out */
 .btn-tactile {
   transition:
@@ -88,7 +123,7 @@ body {
 }
 
 .btn-tactile:active:not(:disabled) {
-  transform: scale(0.97);
+  transform: scale(0.96);
 }
 
 /* Origin-aware popover enter from scale(0.96), never scale(0) */
@@ -152,20 +187,6 @@ body {
   }
 }
 
-/* Scroll reveal for rails and sections */
-.reveal-section {
-  opacity: 0;
-  transform: translateY(14px);
-  transition:
-    opacity 280ms var(--ease-out),
-    transform 280ms var(--ease-out);
-}
-
-.reveal-visible {
-  opacity: 1;
-  transform: translateY(0);
-}
-
 /* Subtle cinema projector dust motes (GPU transform + opacity only) */
 .cinema-mote {
   animation: moteDrift var(--mote-dur, 18s) ease-in-out var(--mote-delay, 0s)
@@ -226,20 +247,20 @@ body {
   mask-image: linear-gradient(
     to right,
     transparent 0%,
-    black 2%,
-    black 98%,
+    black 1.5%,
+    black 98.5%,
     transparent 100%
   );
   -webkit-mask-image: linear-gradient(
     to right,
     transparent 0%,
-    black 2%,
-    black 98%,
+    black 1.5%,
+    black 98.5%,
     transparent 100%
   );
 }
 
-/* CineJoy sliding active navbar pill (Emil clip-path seamless color transition) */
+/* CineJoy sliding active navbar & mobile dock pill (Emil clip-path seamless color transition) */
 .nav-pill-clip {
   will-change: clip-path;
 }
@@ -264,14 +285,14 @@ body {
   }
 }
 
-/* Touch-safe hover interactions gated behind fine-pointer hover capability */
+/* Touch-safe card interactions: crisp press physics on touch, hover lift strictly on fine pointers */
 .poster-card,
 .provider-tile,
 .episode-card {
   transition:
-    transform 220ms var(--ease-out),
-    border-color 200ms ease,
-    box-shadow 220ms var(--ease-out);
+    transform 200ms var(--ease-out),
+    border-color 180ms ease,
+    box-shadow 200ms var(--ease-out);
 }
 
 .poster-overlay {
@@ -284,6 +305,31 @@ body {
   transition:
     transform 280ms var(--ease-out),
     filter 220ms var(--ease-out);
+}
+
+@media (hover: none), (pointer: coarse) {
+  .poster-card:active {
+    transform: scale(0.965);
+    border-color: rgba(255, 92, 147, 0.58);
+    box-shadow:
+      0 0 0 2px rgba(255, 92, 147, 0.24),
+      0 14px 28px rgba(0, 0, 0, 0.5);
+  }
+
+  .poster-card:active .poster-img {
+    filter: brightness(0.86);
+  }
+
+  .provider-tile:active {
+    transform: scale(0.93);
+    border-color: rgba(255, 92, 147, 0.65);
+    box-shadow: 0 0 0 2px rgba(255, 92, 147, 0.28);
+  }
+
+  .episode-card:active {
+    transform: scale(0.98);
+    border-color: rgba(255, 92, 147, 0.48);
+  }
 }
 
 @media (hover: hover) and (pointer: fine) {
@@ -322,13 +368,15 @@ body {
 @media (prefers-reduced-motion: reduce) {
   .btn-tactile:active:not(:disabled),
   .poster-card:hover,
+  .poster-card:active,
   .provider-tile:hover,
+  .provider-tile:active,
   .episode-card:hover,
+  .episode-card:active,
   .episode-card:hover .episode-img {
     transform: none;
   }
-  .hero-stagger,
-  .reveal-section {
+  .hero-stagger {
     opacity: 1;
     transform: none;
     animation: none;

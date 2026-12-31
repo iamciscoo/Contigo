@@ -16,7 +16,6 @@ import {
 } from "react";
 import {
   ArrowLeft,
-  Compass,
   FilmSlate,
   GearSix,
   Heart,
@@ -27,6 +26,8 @@ import {
   X,
 } from "@phosphor-icons/react";
 import { ContigoLogo } from "./ContigoLogo";
+import { MobileGlassDock } from "./MobileGlassDock";
+import { ScrollProgressBar } from "./ScrollProgressBar";
 import { loadLocalProfile, type LocalProfile } from "@/lib/client-id";
 
 interface AppShellProps {
@@ -44,14 +45,6 @@ const DESKTOP_TABS = [
   { href: "/party", label: "Watch Party", icon: UsersThree, matchPrefix: true },
   { href: "/favorites", label: "My List", icon: Heart },
 ] as const;
-
-const MOBILE_DOCK = [
-  { href: "/", label: "Home", icon: House },
-  { href: "/explore", label: "Explore", icon: Compass },
-  { href: "/party", label: "Party", icon: UsersThree, matchPrefix: true },
-  { href: "/favorites", label: "My List", icon: Heart },
-  { href: "/settings", label: "Settings", icon: GearSix },
-];
 
 // Deterministic projector-beam dust motes (avoids hydration mismatch).
 const AMBIENT_MOTES = [
@@ -288,10 +281,18 @@ export function AppShell({
   const [searchOpen, setSearchOpen] = useState(Boolean(initialQuery));
   const [query, setQuery] = useState(initialQuery);
   const [profile, setProfile] = useState<LocalProfile | null>(null);
+  const [scrolled, setScrolled] = useState(false);
   const searchInputRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
     setProfile(loadLocalProfile());
+  }, []);
+
+  useEffect(() => {
+    const onScroll = () => setScrolled(window.scrollY > 24);
+    onScroll();
+    window.addEventListener("scroll", onScroll, { passive: true });
+    return () => window.removeEventListener("scroll", onScroll);
   }, []);
 
   useEffect(() => {
@@ -386,8 +387,17 @@ export function AppShell({
         </div>
       </div>
 
+      {/* GSAP ScrollTrigger Top Reading Progress Hairline */}
+      <ScrollProgressBar />
+
       {/* Fixed Top Navigation */}
-      <header className="fixed inset-x-0 top-0 z-40 px-4 py-3.5 sm:px-6 lg:px-12">
+      <header
+        className={`header-bar fixed inset-x-0 top-0 z-40 px-4 sm:px-6 lg:px-12 ${
+          scrolled
+            ? "bg-gradient-to-b from-[#0b0912]/82 via-[#0b0912]/48 to-transparent py-2.5"
+            : "py-3.5"
+        }`}
+      >
         <div className="mx-auto flex max-w-[1520px] items-center justify-between gap-4">
           <div className="flex items-center gap-2.5">
             {showBack && (
@@ -502,7 +512,7 @@ export function AppShell({
 
       {/* Main Content sits cleanly at z-10 above the luminous ambient layer */}
       <main
-        className={`relative z-10 pb-24 lg:pb-12 ${
+        className={`relative z-10 pb-[calc(6.25rem+env(safe-area-inset-bottom))] lg:pb-12 ${
           fullBleedTop ? "" : "pt-20 sm:pt-[84px]"
         }`}
       >
@@ -510,36 +520,7 @@ export function AppShell({
       </main>
 
       {/* Mobile Floating Glass Dock */}
-      <nav
-        aria-label="Mobile navigation"
-        className="fixed inset-x-4 bottom-4 z-40 mx-auto max-w-sm lg:hidden"
-      >
-        <div className="glass-pill flex h-15 items-center justify-around rounded-full px-2">
-          {MOBILE_DOCK.map((item) => {
-            const Icon = item.icon;
-            const active =
-              item.href === "/"
-                ? pathname === "/"
-                : item.matchPrefix
-                  ? pathname.startsWith(item.href)
-                  : pathname === item.href;
-            return (
-              <Link
-                key={item.href}
-                href={item.href}
-                aria-label={item.label}
-                className={`btn-tactile flex h-11 w-11 items-center justify-center rounded-full ${
-                  active
-                    ? "bg-white text-[#07070b]"
-                    : "text-white/75 hover:text-white"
-                }`}
-              >
-                <Icon size={20} weight={active ? "fill" : "regular"} />
-              </Link>
-            );
-          })}
-        </div>
-      </nav>
+      <MobileGlassDock />
     </div>
   );
 }

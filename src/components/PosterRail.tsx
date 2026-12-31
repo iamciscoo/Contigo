@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useRef } from "react";
 import { CaretLeft, CaretRight } from "@phosphor-icons/react";
+import { gsap } from "@/lib/gsap";
 import { PosterCard } from "./PosterCard";
 import type { MediaItem } from "@/lib/types";
 
@@ -32,15 +33,30 @@ export function PosterRail({
   function scrollByDir(dir: -1 | 1) {
     const el = scrollerRef.current;
     if (!el) return;
-    el.scrollBy({
-      left: dir * Math.max(420, el.clientWidth * 0.72),
-      behavior: "smooth",
+    const distance = Math.max(420, el.clientWidth * 0.72);
+    const maxScroll = Math.max(0, el.scrollWidth - el.clientWidth);
+    const target = Math.min(maxScroll, Math.max(0, el.scrollLeft + dir * distance));
+    const reduceMotion =
+      typeof window !== "undefined" &&
+      window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    if (reduceMotion) {
+      el.scrollLeft = target;
+      return;
+    }
+    gsap.to(el, {
+      scrollLeft: target,
+      duration: 0.55,
+      ease: "power3.out",
+      overwrite: true,
     });
   }
 
   return (
     <section className="relative">
-      <div className="mb-3 flex items-center justify-between px-4 sm:px-6 lg:px-12">
+      <div
+        data-gsap-heading=""
+        className="mb-3 flex items-center justify-between px-4 sm:px-6 lg:px-12"
+      >
         <div className="flex items-baseline gap-3">
           <h2 className="text-lg font-semibold tracking-tight text-white/95 sm:text-xl">
             {title}
@@ -78,7 +94,7 @@ export function PosterRail({
       <div className="rail-mask">
         <div
           ref={scrollerRef}
-          className="no-scrollbar flex gap-4 overflow-x-auto px-4 py-3 sm:px-6 lg:px-12"
+          className="no-scrollbar touch-rail flex gap-4 overflow-x-auto px-4 py-3 sm:px-6 lg:px-12"
         >
           {items.map((item) => (
             <PosterCard
