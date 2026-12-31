@@ -3,6 +3,7 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { CheckCircle, WarningCircle } from "@phosphor-icons/react";
 import { AppShell } from "@/components/AppShell";
+import { GlassSelect } from "@/components/GlassSelect";
 import {
   loadLocalProfile,
   saveLocalProfile,
@@ -43,24 +44,25 @@ export default function SettingsPage() {
 
   return (
     <AppShell>
-      <div className="mx-auto max-w-2xl space-y-6">
+      <div className="mx-auto max-w-2xl space-y-6 px-4 sm:px-6">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight text-white">
+          <h1 className="text-3xl font-extrabold tracking-tight text-white">
             Settings
           </h1>
-          <p className="mt-1 text-xs text-slate-400">
-            Configure your watch-party display name, subtitles, and check server connections.
+          <p className="mt-1 text-xs text-white/55">
+            Set your display name, default subtitles, and inspect live
+            connections.
           </p>
         </div>
 
         <form
           onSubmit={onSubmit}
-          className="space-y-4 rounded-2xl border border-white/[0.07] bg-[#101c26] p-6"
+          className="glass-panel space-y-4 rounded-3xl p-6"
         >
           <div className="space-y-2">
             <label
               htmlFor="displayName"
-              className="block text-xs font-semibold text-slate-200"
+              className="block text-xs font-semibold text-white/85"
             >
               Display Name
             </label>
@@ -72,48 +74,48 @@ export default function SettingsPage() {
               onChange={(e) =>
                 setProfile((p) => ({ ...p, displayName: e.target.value }))
               }
-              className="h-11 w-full rounded-xl border border-white/10 bg-[#0b151e] px-3.5 text-sm text-white focus:border-[#2bf0e3] focus:outline-none"
+              className="h-11 w-full rounded-full border border-white/15 bg-black/40 px-4 text-sm text-white focus:border-white/40 focus:outline-none"
             />
           </div>
 
           <div className="space-y-2">
             <label
               htmlFor="subtitleLang"
-              className="block text-xs font-semibold text-slate-200"
+              className="block text-xs font-semibold text-white/85"
             >
-              Default Subtitles (BeamCube `sub` parameter)
+              Default Subtitles (BeamCube sub parameter)
             </label>
-            <select
+            <GlassSelect
               id="subtitleLang"
               value={profile.subtitleLang}
-              onChange={(e) =>
-                setProfile((p) => ({ ...p, subtitleLang: e.target.value }))
-              }
-              className="h-11 w-full rounded-xl border border-white/10 bg-[#0b151e] px-3.5 text-sm text-white focus:border-[#2bf0e3] focus:outline-none"
-            >
-              <option value="en">English (en)</option>
-              <option value="es">Spanish (es)</option>
-              <option value="fr">French (fr)</option>
-              <option value="de">German (de)</option>
-              <option value="pt">Portuguese (pt)</option>
-              <option value="off">Subtitles Off (off)</option>
-            </select>
+              ariaLabel="Default subtitles language"
+              className="w-full"
+              onChange={(v) => setProfile((p) => ({ ...p, subtitleLang: v }))}
+              options={[
+                { value: "en", label: "English (en)" },
+                { value: "es", label: "Spanish (es)" },
+                { value: "fr", label: "French (fr)" },
+                { value: "de", label: "German (de)" },
+                { value: "pt", label: "Portuguese (pt)" },
+                { value: "off", label: "Subtitles Off (off)" },
+              ]}
+            />
           </div>
 
           <div className="flex items-center gap-3 pt-2">
             <button
               type="submit"
-              className="inline-flex h-10 items-center rounded-full bg-[#2bf0e3] px-5 text-xs font-bold text-[#071519] hover:bg-[#53f7ec]"
+              className="btn-tactile inline-flex h-10 items-center rounded-full bg-white px-6 text-xs font-bold text-[#07070b] hover:bg-white/90"
             >
               Save Profile
             </button>
             {saved && (
-              <span className="text-xs font-medium text-[#2bf0e3]">Saved</span>
+              <span className="text-xs font-semibold text-[#95ff50]">Saved</span>
             )}
           </div>
         </form>
 
-        <section className="space-y-3 rounded-2xl border border-white/[0.07] bg-[#101c26] p-6">
+        <section className="glass-panel space-y-3 rounded-3xl p-6">
           <h2 className="text-sm font-semibold text-white">
             System Connections
           </h2>
@@ -126,7 +128,7 @@ export default function SettingsPage() {
                   health.databaseReachable
                     ? "Connected via DATABASE_URL"
                     : health.databaseConfigured
-                      ? "Configured, but server unreachable (start `npm run db:up`)"
+                      ? "Configured, but server unreachable (start Docker Desktop and run npm run db:up)"
                       : "DATABASE_URL missing"
                 }
               />
@@ -141,16 +143,18 @@ export default function SettingsPage() {
               />
               <StatusRow
                 label="Realtime Sync Transport"
-                ok={health.supabaseRealtimeConfigured || health.databaseReachable}
+                ok={
+                  health.supabaseRealtimeConfigured || health.databaseReachable
+                }
                 detail={
                   health.supabaseRealtimeConfigured
-                    ? "Supabase Realtime Broadcast + Presence (Vercel-ready)"
+                    ? "Supabase Realtime Broadcast (Vercel ready)"
                     : "Local Postgres LISTEN/NOTIFY SSE (add NEXT_PUBLIC_SUPABASE_* for Vercel)"
                 }
               />
             </ul>
           ) : (
-            <p className="text-xs text-slate-400">Checking system health…</p>
+            <p className="text-xs text-white/55">Checking system health...</p>
           )}
         </section>
       </div>
@@ -168,15 +172,23 @@ function StatusRow({
   detail: string;
 }) {
   return (
-    <li className="flex items-start justify-between gap-4 rounded-xl bg-[#0b151e] px-3.5 py-3">
+    <li className="flex items-start justify-between gap-4 rounded-2xl bg-black/35 px-4 py-3">
       <div>
         <p className="font-semibold text-white">{label}</p>
-        <p className="mt-0.5 text-slate-400">{detail}</p>
+        <p className="mt-0.5 text-white/55">{detail}</p>
       </div>
       {ok ? (
-        <CheckCircle size={18} weight="fill" className="shrink-0 text-[#2bf0e3]" />
+        <CheckCircle
+          size={18}
+          weight="fill"
+          className="shrink-0 text-[#95ff50]"
+        />
       ) : (
-        <WarningCircle size={18} weight="fill" className="shrink-0 text-amber-400" />
+        <WarningCircle
+          size={18}
+          weight="fill"
+          className="shrink-0 text-amber-400"
+        />
       )}
     </li>
   );

@@ -1,4 +1,5 @@
 import type {
+  CastMember,
   EpisodeItem,
   GenreItem,
   HomeCatalog,
@@ -20,30 +21,11 @@ export const FEATURED_CATEGORIES: Array<{ id: number; name: string }> = [
   { id: 27, name: "Horror" },
   { id: 16, name: "Animation" },
   { id: 18, name: "Drama" },
+  { id: 878, name: "Sci-Fi" },
 ];
 
-const GENRE_NAMES: Record<number, string> = {
-  28: "Action",
-  12: "Adventure",
-  16: "Animation",
-  35: "Comedy",
-  80: "Crime",
-  99: "Documentary",
-  18: "Drama",
-  10751: "Family",
-  14: "Fantasy",
-  36: "History",
-  27: "Horror",
-  10402: "Music",
-  9648: "Mystery",
-  10749: "Romance",
-  878: "Sci-Fi",
-  53: "Thriller",
-  10752: "War",
-  37: "Western",
-  10759: "Action & Adventure",
-  10765: "Sci-Fi & Fantasy",
-};
+import { genreNamesFromIds } from "./tmdb-shared";
+export { genreNamesFromIds };
 
 export function isTmdbConfigured(): boolean {
   return Boolean(
@@ -58,13 +40,6 @@ export function tmdbImage(
 ): string | null {
   if (!path) return null;
   return `${TMDB_IMG_BASE}/${size}${path}`;
-}
-
-export function genreNamesFromIds(ids: number[]): string[] {
-  return ids
-    .map((id) => GENRE_NAMES[id])
-    .filter((v): v is string => Boolean(v))
-    .slice(0, 3);
 }
 
 async function tmdbFetch<T>(
@@ -120,6 +95,27 @@ interface TmdbRawItem {
   genres?: Array<{ id: number; name: string }>;
 }
 
+interface TmdbLogoRaw {
+  file_path: string;
+  iso_639_1: string | null;
+  vote_average?: number;
+  width?: number;
+}
+
+function pickBestLogo(logos?: TmdbLogoRaw[]): string | null {
+  if (!logos || logos.length === 0) return null;
+  const pngs = logos.filter((l) => !l.file_path.endsWith(".svg"));
+  const pool = pngs.length > 0 ? pngs : logos;
+  const english = pool.filter((l) => l.iso_639_1 === "en");
+  const candidates = english.length > 0 ? english : pool;
+  candidates.sort(
+    (a, b) =>
+      (b.vote_average ?? 0) - (a.vote_average ?? 0) ||
+      (b.width ?? 0) - (a.width ?? 0)
+  );
+  return candidates[0]?.file_path ?? null;
+}
+
 function normalizeMediaItem(
   raw: TmdbRawItem,
   fallbackType: MediaType
@@ -146,17 +142,17 @@ export async function getHomeCatalog(): Promise<HomeCatalog> {
   if (!isTmdbConfigured()) {
     return {
       configured: false,
-      hero: null,
-      heroGenres: [],
+      heroItems: [],
       categories: FEATURED_CATEGORIES.map((c) => ({ ...c, backdropPath: null })),
       trendingMovies: [],
       trendingSeries: [],
+      topRatedMovies: [],
       popularMovies: [],
     };
   }
 
   const empty = { results: [] as TmdbRawItem[] };
-  const [trendingMoviesRes, trendingTvRes, popularMoviesRes, ...genreThumbs] =
+  const [trendingMoviesRes, trendingTvRes, topRatedRes, popularMoviesRes] =
     await Promise.all([
       tmdbFetch<{ results: TmdbRawItem[] }>("/trending/movie/week").catch(
         () => empty
@@ -164,60 +160,57 @@ export async function getHomeCatalog(): Promise<HomeCatalog> {
       tmdbFetch<{ results: TmdbRawItem[] }>("/trending/tv/week").catch(
         () => empty
       ),
-      tmdbFetch<{ results: TmdbRawItem[] }>("/movie/popular").catch(
+      tmdbFetch<{ results: TmdbRawItem[] }>("/movie/top_rated").catch(
         () => empty
       ),
-      ...FEATURED_CATEGORIES.map((cat) =>
-        tmdbFetch<{ results: TmdbRawItem[] }>(
-          "/discover/movie",
-          {
-            with_genres: cat.id,
-            sort_by: "popularity.desc",
-            page: 1,
-          },
-          3600
-        ).catch(() => empty)
+      tmdbFetch<{ results: TmdbRawItem[] }>("/movie/popular").catch(
+        () => empty
       ),
     ]);
 
   const trendingMovies = trendingMoviesRes.results
-    .filter((i) => i.backdrop_path || i.poster_path)
+    .filter((i) => i.poster_path || i.backdrop_path)
     .map((i) => normalizeMediaItem(i, "movie"));
   const trendingSeries = trendingTvRes.results
-    .filter((i) => i.backdrop_path || i.poster_path)
+    .filter((i) => i.poster_path || i.backdrop_path)
     .map((i) => normalizeMediaItem(i, "tv"));
+  const topRatedMovies = topRatedRes.results
+    .filter((i) => i.poster_path || i.backdrop_path)
+    .map((i) => normalizeMediaItem(i, "movie"));
   const popularMovies = popularMoviesRes.results
-    .filter((i) => i.backdrop_path || i.poster_path)
+    .filter((i) => i.poster_path || i.backdrop_path)
     .map((i) => normalizeMediaItem(i, "movie"));
 
-  const hero =
-    trendingMovies.find((m) => m.backdropPath && m.overview) ??
-    trendingMovies[0] ??
-    null;
+  const heroPool = [
+    ...trendingMovies.filter((m) => m.backdropPath && m.overview).slice(0, 4),
+    ...trendingSeries.filter((s) => s.backdropPath && s.overview).slice(0, 2),
+  ].slice(0, 5);
 
-  const usedBackdrops = new Set<string>();
-  const categories: GenreItem[] = FEATURED_CATEGORIES.map((cat, idx) => {
-    const items = genreThumbs[idx]?.results ?? [];
-    const pick =
-      items.find(
-        (it) => it.backdrop_path && !usedBackdrops.has(it.backdrop_path)
-      ) ?? items.find((it) => it.backdrop_path);
-    if (pick?.backdrop_path) usedBackdrops.add(pick.backdrop_path);
-    return {
-      id: cat.id,
-      name: cat.name,
-      backdropPath: pick?.backdrop_path ?? null,
-    };
-  });
+  const heroLogos = await Promise.all(
+    heroPool.map((item) =>
+      tmdbFetch<{ logos?: TmdbLogoRaw[] }>(
+        `/${item.mediaType}/${item.id}/images`,
+        { include_image_language: "en,null" },
+        3600
+      )
+        .then((img) => pickBestLogo(img.logos))
+        .catch(() => null)
+    )
+  );
+
+  const heroItems = heroPool.map((item, idx) => ({
+    ...item,
+    logoPath: heroLogos[idx],
+  }));
 
   return {
     configured: true,
-    hero,
-    heroGenres: hero ? genreNamesFromIds(hero.genreIds) : [],
-    categories,
-    trendingMovies: trendingMovies.slice(0, 12),
-    trendingSeries: trendingSeries.slice(0, 12),
-    popularMovies: popularMovies.slice(0, 12),
+    heroItems,
+    categories: FEATURED_CATEGORIES.map((c) => ({ ...c, backdropPath: null })),
+    trendingMovies: trendingMovies.slice(0, 14),
+    trendingSeries: trendingSeries.slice(0, 14),
+    topRatedMovies: topRatedMovies.slice(0, 14),
+    popularMovies: popularMovies.slice(0, 14),
   };
 }
 
@@ -261,7 +254,7 @@ export async function discoverCatalog(opts: {
   );
 
   return res.results
-    .filter((i) => i.backdrop_path || i.poster_path)
+    .filter((i) => i.poster_path || i.backdrop_path)
     .map((i) => normalizeMediaItem(i, opts.mediaType));
 }
 
@@ -275,6 +268,7 @@ export async function getMediaDetails(
     runtime?: number | null;
     episode_run_time?: number[];
     tagline?: string;
+    original_language?: string;
     number_of_seasons?: number;
     seasons?: Array<{
       season_number: number;
@@ -283,12 +277,26 @@ export async function getMediaDetails(
       poster_path: string | null;
       air_date: string | null;
     }>;
+    credits?: {
+      cast?: Array<{
+        id: number;
+        name: string;
+        character: string;
+        profile_path: string | null;
+      }>;
+    };
+    images?: {
+      logos?: TmdbLogoRaw[];
+    };
     recommendations?: { results: TmdbRawItem[] };
   }
 
   const raw = await tmdbFetch<TmdbDetailRaw>(
     `/${mediaType}/${tmdbId}`,
-    { append_to_response: "recommendations" },
+    {
+      append_to_response: "recommendations,credits,images",
+      include_image_language: "en,null",
+    },
     300
   );
 
@@ -303,18 +311,32 @@ export async function getMediaDetails(
       airDate: s.air_date,
     }));
 
+  const cast: CastMember[] = (raw.credits?.cast ?? [])
+    .slice(0, 12)
+    .map((c) => ({
+      id: c.id,
+      name: c.name,
+      character: c.character,
+      profilePath: c.profile_path,
+    }));
+
   return {
     ...base,
+    logoPath: pickBestLogo(raw.images?.logos),
     genres: raw.genres ?? [],
     runtime:
       raw.runtime ??
       (raw.episode_run_time && raw.episode_run_time[0]) ??
       null,
     tagline: raw.tagline ?? "",
+    releaseDate: raw.release_date || raw.first_air_date || "",
+    originalLanguage: (raw.original_language ?? "en").toUpperCase(),
     numberOfSeasons: raw.number_of_seasons,
     seasons,
+    cast,
     recommendations: (raw.recommendations?.results ?? [])
-      .slice(0, 8)
+      .filter((r) => r.poster_path || r.backdrop_path)
+      .slice(0, 10)
       .map((r) => normalizeMediaItem(r, mediaType)),
   };
 }

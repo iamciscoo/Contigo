@@ -11,12 +11,31 @@ services:
       - "5433:5432"
     volumes:
       - contigo_pgdata:/var/lib/postgresql/data
-      - ./supabase/migrations/001_init.sql:/docker-entrypoint-initdb.d/01_init.sql:ro
+      - ./supabase/migrations:/docker-entrypoint-initdb.d:ro
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U contigo -d contigo"]
       interval: 5s
       timeout: 3s
       retries: 10
+
+  web:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: contigo-web
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    env_file:
+      - path: .env.local
+        required: false
+    environment:
+      DATABASE_URL: postgresql://contigo:contigo_local_password@postgres:5432/contigo
+      PORT: "3000"
+      HOSTNAME: "0.0.0.0"
+    ports:
+      - "${APP_PORT:-3005}:3000"
 
 volumes:
   contigo_pgdata:

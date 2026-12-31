@@ -3,9 +3,12 @@ import {
   getActiveParticipants,
   getPool,
   isDatabaseConfigured,
+  mapMessageRow,
+  mapPartyRow,
   normalizeRoomCode,
   notifyPartyEvent,
 } from "@/lib/db";
+import { evaluateReadyGate } from "@/lib/sync";
 
 export async function POST(
   request: Request,
@@ -55,8 +58,8 @@ export async function POST(
     const isHost = partyRes.rows[0].host_client_id === clientId;
 
     await pool.query(
-      `INSERT INTO public.party_participants (party_code, client_id, display_name, is_host, last_seen_at)
-       VALUES ($1, $2, $3, $4, now())
+      `INSERT INTO public.party_participants (party_code, client_id, display_name, is_host, ready_to_play, last_seen_at)
+       VALUES ($1, $2, $3, $4, false, now())
        ON CONFLICT (party_code, client_id)
        DO UPDATE SET display_name = excluded.display_name, last_seen_at = now()`,
       [code, clientId, displayName, isHost]
@@ -104,6 +107,44 @@ export async function DELETE(
     );
     const participants = await getActiveParticipants(code);
     await notifyPartyEvent(code, { type: "presence", participants });
+
+    // If remaining viewers were already ready and waiting on the departing viewer, start automatically.
+    const partyRes = await pool.query(
+      "SELECT * FROM public.parties WHERE code = $1",
+      [code]
+    );
+    if (partyRes.rowCount && partyRes.rowCount > 0) {
+      const current = mapPartyRow(partyRes.rows[0]);
+      const gate = evaluateReadyGate(participants);
+      if (!current.started && gate.allReady) {
+        const serverNowMs = Date.now();
+        const upd = await pool.query(
+          `UPDATE public.parties
+           SET started = true, is_playing = true, state_updated_at = $2, revision = revision + 1
+           WHERE code = $1
+           RETURNING *`,
+          [code, serverNowMs]
+        );
+        const startedParty = mapPartyRow(upd.rows[0]);
+        const msgRes = await pool.query(
+          `INSERT INTO public.party_messages (party_code, client_id, display_name, body, kind)
+           VALUES ($1, 'system', 'Contigo', 'All remaining viewers are ready. Starting together!', 'system')
+           RETURNING *`,
+          [code]
+        );
+        await notifyPartyEvent(code, {
+          type: "state",
+          party: startedParty,
+          participants,
+          serverNowMs,
+        });
+        await notifyPartyEvent(code, {
+          type: "message",
+          message: mapMessageRow(msgRes.rows[0]),
+        });
+      }
+    }
+
     return NextResponse.json({ ok: true, participants });
   } catch {
     return NextResponse.json({ ok: false }, { status: 500 });

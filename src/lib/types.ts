@@ -7,6 +7,7 @@ export interface MediaItem {
   overview: string;
   posterPath: string | null;
   backdropPath: string | null;
+  logoPath?: string | null;
   releaseYear: string;
   voteAverage: number;
   genreIds: number[];
@@ -16,6 +17,13 @@ export interface GenreItem {
   id: number;
   name: string;
   backdropPath?: string | null;
+}
+
+export interface CastMember {
+  id: number;
+  name: string;
+  character: string;
+  profilePath: string | null;
 }
 
 export interface SeasonSummary {
@@ -40,18 +48,21 @@ export interface MediaDetails extends MediaItem {
   genres: GenreItem[];
   runtime: number | null;
   tagline: string;
+  releaseDate: string;
+  originalLanguage: string;
   numberOfSeasons?: number;
   seasons?: SeasonSummary[];
+  cast: CastMember[];
   recommendations: MediaItem[];
 }
 
 export interface HomeCatalog {
   configured: boolean;
-  hero: MediaItem | null;
-  heroGenres: string[];
+  heroItems: MediaItem[];
   categories: GenreItem[];
   trendingMovies: MediaItem[];
   trendingSeries: MediaItem[];
+  topRatedMovies: MediaItem[];
   popularMovies: MediaItem[];
 }
 
@@ -108,6 +119,7 @@ export interface PartyState {
   backdropPath: string | null;
   season: number;
   episode: number;
+  started: boolean;
   isPlaying: boolean;
   positionSec: number;
   durationSec: number;
@@ -123,6 +135,7 @@ export interface PartyParticipant {
   clientId: string;
   displayName: string;
   isHost: boolean;
+  readyToPlay: boolean;
   lastSeenAt: string;
 }
 
@@ -147,6 +160,7 @@ export type PartyRealtimeEvent =
   | {
       type: "state";
       party: PartyState;
+      participants?: PartyParticipant[];
       serverNowMs: number;
       actorClientId?: string;
     }

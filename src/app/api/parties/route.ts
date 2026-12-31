@@ -9,44 +9,7 @@ import {
 import { getMediaDetails, isTmdbConfigured } from "@/lib/tmdb";
 import type { MediaType } from "@/lib/types";
 
-export async function GET() {
-  if (!isDatabaseConfigured()) {
-    return NextResponse.json({ configured: false, parties: [] });
-  }
-  try {
-    const pool = getPool();
-    const res = await pool.query(
-      `SELECT p.*,
-        (
-          SELECT count(*)::int
-          FROM public.party_participants pp
-          WHERE pp.party_code = p.code
-            AND pp.last_seen_at > now() - interval '45 seconds'
-        ) AS active_count
-       FROM public.parties p
-       ORDER BY p.created_at DESC
-       LIMIT 12`
-    );
-    return NextResponse.json({
-      configured: true,
-      parties: res.rows.map((row) => ({
-        ...mapPartyRow(row),
-        activeCount: Number(row.active_count ?? 0),
-      })),
-    });
-  } catch (error) {
-    return NextResponse.json(
-      {
-        configured: true,
-        parties: [],
-        error:
-          error instanceof Error ? error.message : "Database query failed",
-      },
-      { status: 500 }
-    );
-  }
-}
-
+// Watch parties are invite-only (no public GET directory so outsiders cannot browse room codes).
 export async function POST(request: Request) {
   if (!isDatabaseConfigured()) {
     return NextResponse.json(
@@ -122,9 +85,9 @@ export async function POST(request: Request) {
       const insert = await pool.query(
         `INSERT INTO public.parties (
           code, media_type, tmdb_id, title, poster_path, backdrop_path,
-          season, episode, is_playing, position_sec, duration_sec,
+          season, episode, started, is_playing, position_sec, duration_sec,
           state_updated_at, revision, updated_by, host_client_id, host_name
-        ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,false,$9,0,$10,1,$11,$12,$13)
+        ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,false,false,$9,0,$10,1,$11,$12,$13)
         RETURNING *`,
         [
           code,
@@ -169,8 +132,8 @@ export async function POST(request: Request) {
   const party = mapPartyRow(createdRow);
 
   await pool.query(
-    `INSERT INTO public.party_participants (party_code, client_id, display_name, is_host, last_seen_at)
-     VALUES ($1, $2, $3, true, now())
+    `INSERT INTO public.party_participants (party_code, client_id, display_name, is_host, ready_to_play, last_seen_at)
+     VALUES ($1, $2, $3, true, false, now())
      ON CONFLICT (party_code, client_id)
      DO UPDATE SET display_name = excluded.display_name, last_seen_at = now()`,
     [party.code, clientId, displayName]

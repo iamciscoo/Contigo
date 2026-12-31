@@ -27,10 +27,25 @@ export function isDatabaseConfigured(): boolean {
 }
 
 function buildSslConfig(connectionString: string) {
-  const isLocal =
-    connectionString.includes("localhost") ||
-    connectionString.includes("127.0.0.1");
-  if (isLocal && !connectionString.includes("sslmode=require")) {
+  if (connectionString.includes("sslmode=disable")) return false;
+  if (
+    connectionString.includes("sslmode=require") ||
+    connectionString.includes("sslmode=verify-full") ||
+    connectionString.includes("sslmode=verify-ca")
+  ) {
+    return { rejectUnauthorized: false };
+  }
+  try {
+    const { hostname } = new URL(connectionString);
+    // Localhost, loopback, Docker service names (no dots), and Docker host aliases run without SSL.
+    const isLocalOrDocker =
+      !hostname.includes(".") ||
+      hostname === "localhost" ||
+      hostname === "127.0.0.1" ||
+      hostname === "::1" ||
+      hostname === "host.docker.internal";
+    if (isLocalOrDocker) return false;
+  } catch {
     return false;
   }
   return { rejectUnauthorized: false };
@@ -163,6 +178,7 @@ export function mapPartyRow(row: Record<string, unknown>): PartyState {
     backdropPath: row.backdrop_path ? String(row.backdrop_path) : null,
     season: Number(row.season ?? 1),
     episode: Number(row.episode ?? 1),
+    started: Boolean(row.started),
     isPlaying: Boolean(row.is_playing),
     positionSec: Number(row.position_sec ?? 0),
     durationSec: Number(row.duration_sec ?? 0),
@@ -182,6 +198,7 @@ export function mapParticipantRow(
     clientId: String(row.client_id),
     displayName: String(row.display_name),
     isHost: Boolean(row.is_host),
+    readyToPlay: Boolean(row.ready_to_play),
     lastSeenAt: new Date(String(row.last_seen_at)).toISOString(),
   };
 }
@@ -234,7 +251,7 @@ export async function getActiveParticipants(
 ): Promise<PartyParticipant[]> {
   const pool = getPool();
   const res = await pool.query(
-    `SELECT client_id, display_name, is_host, last_seen_at
+    `SELECT client_id, display_name, is_host, ready_to_play, last_seen_at
      FROM public.party_participants
      WHERE party_code = $1
        AND last_seen_at > now() - interval '45 seconds'

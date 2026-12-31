@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256" role="img" aria-labelledby="contigo-mark-title">
+  <title id="contigo-mark-title">Contigo</title>
+  <path fill="#FFFFFF" d="M 36.48 118 A 104 104 0 0 1 213.54 54.46 A 22 22 0 0 1 182.43 85.57 A 60 60 0 0 0 80.84 118 H 36.48 Z"/>
+  <path fill="#FFFFFF" d="M 80.84 138 A 60 60 0 0 0 182.43 170.43 A 22 22 0 0 1 213.54 201.54 A 104 104 0 0 1 36.48 138 H 80.84 Z"/>
+  <path fill="#95FF50" d="M 120 98 A 10 10 0 0 1 135 89.34 L 186.96 119.34 A 10 10 0 0 1 186.96 136.66 L 135 166.66 A 10 10 0 0 1 120 158 Z"/>
+</svg>

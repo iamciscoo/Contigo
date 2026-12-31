@@ -18,16 +18,20 @@ if (!connectionString) {
   process.exit(1);
 }
 
-const sql = fs.readFileSync(
-  path.resolve(process.cwd(), "supabase/migrations/001_init.sql"),
-  "utf8"
-);
+const migrationsDir = path.resolve(process.cwd(), "supabase/migrations");
+const files = fs
+  .readdirSync(migrationsDir)
+  .filter((f) => f.endsWith(".sql"))
+  .sort();
 
 const client = new pg.Client({ connectionString });
 await client.connect();
 try {
-  await client.query(sql);
-  console.log("Migration 001_init.sql applied successfully.");
+  for (const file of files) {
+    const sql = fs.readFileSync(path.join(migrationsDir, file), "utf8");
+    await client.query(sql);
+    console.log(`Applied ${file}`);
+  }
 } finally {
   await client.end();
 }

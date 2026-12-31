@@ -1,33 +1,27 @@
 "use client";
 
-import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useState, type FormEvent } from "react";
+import { useState, type FormEvent } from "react";
 import {
   ArrowRight,
   CheckCircle,
+  LockSimple,
   MagnifyingGlass,
   UsersThree,
   WarningCircle,
 } from "@phosphor-icons/react";
 import { AppShell } from "@/components/AppShell";
+import { GlassSelect } from "@/components/GlassSelect";
 import { loadLocalProfile, loadTabSessionId } from "@/lib/client-id";
-import { formatClock } from "@/lib/sync";
 import type {
   BeamCubeAvailability,
   MediaItem,
   MediaType,
-  PartyState,
 } from "@/lib/types";
-
-interface PartyRow extends PartyState {
-  activeCount: number;
-}
 
 export default function WatchPartyHubPage() {
   const router = useRouter();
   const [joinCode, setJoinCode] = useState("");
-  const [parties, setParties] = useState<PartyRow[]>([]);
   const [mediaType, setMediaType] = useState<MediaType>("movie");
   const [tmdbId, setTmdbId] = useState("550");
   const [season, setSeason] = useState("1");
@@ -40,13 +34,6 @@ export default function WatchPartyHubPage() {
   const [error, setError] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState("");
   const [searchResults, setSearchResults] = useState<MediaItem[]>([]);
-
-  useEffect(() => {
-    fetch("/api/parties")
-      .then((r) => r.json())
-      .then((d) => setParties(d.parties ?? []))
-      .catch(() => {});
-  }, []);
 
   async function verifyBeamCube() {
     const id = Number(tmdbId);
@@ -116,35 +103,44 @@ export default function WatchPartyHubPage() {
 
   return (
     <AppShell>
-      <div className="space-y-8">
-        <div>
-          <h1 className="text-2xl font-bold tracking-tight text-white">
-            Watch Party Hub
-          </h1>
-          <p className="mt-1 text-xs text-slate-400">
-            Start a synchronized room for two or more people, or join a friend with their room code.
-          </p>
+      <div className="mx-auto max-w-[1520px] space-y-8 px-4 sm:px-6 lg:px-12">
+        <div className="flex flex-wrap items-end justify-between gap-4">
+          <div>
+            <h1 className="text-3xl font-extrabold tracking-tight text-white">
+              Watch Party
+            </h1>
+            <p className="mt-1 text-xs text-white/60">
+              Everyone presses Play to begin together. Any pause stops
+              immediately for the whole room, and resuming continues right where
+              you stopped.
+            </p>
+          </div>
+          <span className="glass-pill inline-flex items-center gap-2 rounded-full px-3.5 py-1.5 text-xs font-medium text-white/80">
+            <LockSimple size={14} weight="fill" className="text-[#95ff50]" />
+            <span>Private rooms by invite code only</span>
+          </span>
         </div>
 
         {error && (
-          <div className="flex items-center gap-2 rounded-2xl border border-rose-500/30 bg-rose-950/30 px-4 py-3 text-sm text-rose-200">
+          <div className="flex items-center gap-2 rounded-2xl border border-rose-500/35 bg-rose-950/40 px-4 py-3 text-sm text-rose-100">
             <WarningCircle size={18} weight="fill" />
             <span>{error}</span>
           </div>
         )}
 
         <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
-          {/* Join Existing Room */}
+          {/* Join Room by Private Code */}
           <form
             onSubmit={handleJoin}
-            className="flex flex-col justify-between rounded-[22px] border border-white/[0.07] bg-[#101c26] p-6"
+            className="glass-panel flex flex-col justify-between rounded-3xl p-6"
           >
             <div>
               <h2 className="text-base font-semibold text-white">
-                Join a Watch Party
+                Join with Invite Code
               </h2>
-              <p className="mt-1 text-xs text-slate-400">
-                Enter the 6-character code shared by your friend to sync right into their playback.
+              <p className="mt-1 text-xs text-white/60">
+                Enter the 6-character code shared by your friend to join their
+                private room.
               </p>
               <div className="mt-5 flex gap-2.5">
                 <input
@@ -154,11 +150,11 @@ export default function WatchPartyHubPage() {
                   placeholder="e.g. K7M9XP"
                   maxLength={12}
                   aria-label="Room code"
-                  className="h-11 flex-1 rounded-xl border border-white/10 bg-[#0b151e] px-4 font-mono text-sm uppercase tracking-widest text-white placeholder:tracking-normal placeholder:text-slate-500 focus:border-[#2bf0e3] focus:outline-none"
+                  className="h-11 flex-1 rounded-full border border-[#302741] bg-[#14101e]/90 px-5 font-mono text-sm uppercase tracking-widest text-white placeholder:tracking-normal placeholder:text-white/40 focus:border-[#95ff50]/60 focus:outline-none"
                 />
                 <button
                   type="submit"
-                  className="inline-flex h-11 items-center gap-2 rounded-full bg-[#2bf0e3] px-5 text-xs font-bold text-[#071519] hover:bg-[#53f7ec]"
+                  className="btn-tactile inline-flex h-11 items-center gap-2 rounded-full bg-white px-6 text-xs font-bold text-[#07070b] hover:bg-white/90"
                 >
                   <span>Join Room</span>
                   <ArrowRight size={15} weight="bold" />
@@ -167,34 +163,34 @@ export default function WatchPartyHubPage() {
             </div>
           </form>
 
-          {/* Direct Launch by TMDB ID + BeamCube Availability Check */}
-          <div className="rounded-[22px] border border-white/[0.07] bg-[#101c26] p-6">
+          {/* Direct BeamCube Launch */}
+          <div className="glass-panel rounded-3xl p-6">
             <h2 className="text-base font-semibold text-white">
               Start by TMDB ID (Direct BeamCube)
             </h2>
-            <p className="mt-1 text-xs text-slate-400">
-              Works immediately even before adding a TMDB API key — checks your BeamCube server directly.
+            <p className="mt-1 text-xs text-white/60">
+              Verify stream availability directly on your BeamCube server and
+              open a private synchronized room.
             </p>
 
             <div className="mt-4 flex flex-wrap items-end gap-2.5">
               <div>
-                <label className="mb-1 block text-[11px] text-slate-400">
+                <label className="mb-1.5 block text-[11px] font-medium text-white/60">
                   Kind
                 </label>
-                <select
+                <GlassSelect
                   value={mediaType}
-                  onChange={(e) =>
-                    setMediaType(e.target.value === "tv" ? "tv" : "movie")
-                  }
-                  className="h-10 rounded-xl border border-white/10 bg-[#0b151e] px-3 py-0 text-xs leading-none text-white"
-                >
-                  <option value="movie">Movie</option>
-                  <option value="tv">Series</option>
-                </select>
+                  ariaLabel="Media kind"
+                  onChange={(v) => setMediaType(v === "tv" ? "tv" : "movie")}
+                  options={[
+                    { value: "movie", label: "Movie" },
+                    { value: "tv", label: "Series" },
+                  ]}
+                />
               </div>
 
               <div>
-                <label className="mb-1 block text-[11px] text-slate-400">
+                <label className="mb-1.5 block text-[11px] font-medium text-white/60">
                   TMDB ID
                 </label>
                 <input
@@ -202,14 +198,14 @@ export default function WatchPartyHubPage() {
                   min={1}
                   value={tmdbId}
                   onChange={(e) => setTmdbId(e.target.value)}
-                  className="h-10 w-28 rounded-xl border border-white/10 bg-[#0b151e] px-3 text-xs text-white"
+                  className="h-10 w-28 rounded-full border border-[#302741] bg-[#181322]/90 px-4 text-xs text-white focus:border-[#95ff50]/60 focus:outline-none"
                 />
               </div>
 
               {mediaType === "tv" && (
                 <>
                   <div>
-                    <label className="mb-1 block text-[11px] text-slate-400">
+                    <label className="mb-1.5 block text-[11px] font-medium text-white/60">
                       Season
                     </label>
                     <input
@@ -217,11 +213,11 @@ export default function WatchPartyHubPage() {
                       min={1}
                       value={season}
                       onChange={(e) => setSeason(e.target.value)}
-                      className="h-10 w-16 rounded-xl border border-white/10 bg-[#0b151e] px-2.5 text-xs text-white"
+                      className="h-10 w-16 rounded-full border border-[#302741] bg-[#181322]/90 px-2.5 text-center text-xs text-white focus:border-[#95ff50]/60 focus:outline-none"
                     />
                   </div>
                   <div>
-                    <label className="mb-1 block text-[11px] text-slate-400">
+                    <label className="mb-1.5 block text-[11px] font-medium text-white/60">
                       Episode
                     </label>
                     <input
@@ -229,7 +225,7 @@ export default function WatchPartyHubPage() {
                       min={1}
                       value={episode}
                       onChange={(e) => setEpisode(e.target.value)}
-                      className="h-10 w-16 rounded-xl border border-white/10 bg-[#0b151e] px-2.5 text-xs text-white"
+                      className="h-10 w-16 rounded-full border border-[#302741] bg-[#181322]/90 px-2.5 text-center text-xs text-white focus:border-[#95ff50]/60 focus:outline-none"
                     />
                   </div>
                 </>
@@ -239,7 +235,7 @@ export default function WatchPartyHubPage() {
                 type="button"
                 onClick={verifyBeamCube}
                 disabled={checking}
-                className="h-10 rounded-full border border-white/10 bg-[#162735] px-4 text-xs font-semibold text-white hover:bg-[#1e3345]"
+                className="btn-tactile h-10 rounded-full border border-[#302741] bg-white/[0.08] px-4 text-xs font-semibold text-white hover:bg-white/15"
               >
                 {checking ? "Checking..." : "Check Stream"}
               </button>
@@ -253,12 +249,14 @@ export default function WatchPartyHubPage() {
                   createParty({
                     mediaType,
                     tmdbId: id,
-                    title: availability?.available ? availability.title : undefined,
+                    title: availability?.available
+                      ? availability.title
+                      : undefined,
                     season: Number(season) || 1,
                     episode: Number(episode) || 1,
                   });
                 }}
-                className="inline-flex h-10 items-center gap-1.5 rounded-full bg-[#2bf0e3] px-4 text-xs font-bold text-[#071519] hover:bg-[#53f7ec]"
+                className="btn-tactile inline-flex h-10 items-center gap-1.5 rounded-full bg-white px-5 text-xs font-bold text-[#07070b] hover:bg-white/90"
               >
                 <UsersThree size={15} weight="fill" />
                 <span>{creating ? "Starting..." : "Create Room"}</span>
@@ -267,15 +265,19 @@ export default function WatchPartyHubPage() {
 
             {availability && (
               <div
-                className={`mt-3 flex items-center gap-2 rounded-xl px-3 py-2 text-xs ${
+                className={`mt-3 flex items-center gap-2 rounded-2xl px-3.5 py-2 text-xs ${
                   availability.available
-                    ? "bg-[#112d35] text-[#2bf0e3]"
-                    : "bg-amber-950/50 text-amber-200"
+                    ? "bg-[#95ff50]/12 text-[#c9ffab]"
+                    : "bg-amber-950/60 text-amber-200"
                 }`}
               >
                 {availability.available ? (
                   <>
-                    <CheckCircle size={15} weight="fill" />
+                    <CheckCircle
+                      size={15}
+                      weight="fill"
+                      className="text-[#95ff50]"
+                    />
                     <span>
                       Available: <strong>{availability.title}</strong> (
                       {availability.year})
@@ -295,8 +297,8 @@ export default function WatchPartyHubPage() {
           </div>
         </div>
 
-        {/* Search TMDB to start a party */}
-        <section className="space-y-4 rounded-[22px] border border-white/[0.07] bg-[#101c26] p-6">
+        {/* Search TMDB to Start a Private Party */}
+        <section className="glass-panel space-y-4 rounded-3xl p-6">
           <h2 className="text-base font-semibold text-white">
             Find a Movie or Series via TMDB
           </h2>
@@ -304,19 +306,19 @@ export default function WatchPartyHubPage() {
             <div className="relative flex-1">
               <MagnifyingGlass
                 size={16}
-                className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400"
+                className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-white/45"
               />
               <input
                 type="search"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 placeholder="Search Fight Club, Breaking Bad, Dune..."
-                className="h-11 w-full rounded-xl border border-white/10 bg-[#0b151e] pl-10 pr-4 text-xs text-white focus:border-[#2bf0e3] focus:outline-none"
+                className="h-11 w-full rounded-full border border-[#302741] bg-[#14101e]/90 pl-11 pr-4 text-xs text-white placeholder:text-white/45 focus:border-[#95ff50]/60 focus:outline-none"
               />
             </div>
             <button
               type="submit"
-              className="h-11 rounded-full bg-[#172b38] px-5 text-xs font-semibold text-white hover:bg-[#1e3848]"
+              className="btn-tactile h-11 rounded-full bg-white/12 px-5 text-xs font-semibold text-white hover:bg-white/20"
             >
               Search
             </button>
@@ -339,61 +341,21 @@ export default function WatchPartyHubPage() {
                       episode: 1,
                     })
                   }
-                  className="flex items-center justify-between rounded-xl border border-white/[0.07] bg-[#0c161f] px-3.5 py-3 text-left transition hover:border-[#2bf0e3]/45"
+                  className="btn-tactile flex items-center justify-between rounded-2xl border border-[#302741] bg-[#14101e]/75 px-4 py-3 text-left hover:border-white/25"
                 >
                   <div className="min-w-0 pr-3">
                     <p className="truncate text-xs font-semibold text-white">
                       {item.title}
                     </p>
-                    <p className="text-[11px] text-slate-400">
-                      {item.mediaType === "tv" ? "Series" : "Movie"} ·{" "}
-                      {item.releaseYear || "—"}
+                    <p className="text-[11px] text-white/55">
+                      {item.mediaType === "tv" ? "Series" : "Movie"}
+                      {item.releaseYear ? ` · ${item.releaseYear}` : ""}
                     </p>
                   </div>
-                  <span className="shrink-0 rounded-full bg-[#2bf0e3] px-3 py-1 text-[11px] font-bold text-[#071519]">
+                  <span className="shrink-0 rounded-full bg-white px-3 py-1 text-[11px] font-bold text-[#07070b]">
                     Start
                   </span>
                 </button>
-              ))}
-            </div>
-          )}
-        </section>
-
-        {/* Recent Watch Parties */}
-        <section className="space-y-3">
-          <h2 className="text-base font-semibold text-white">Recent Rooms</h2>
-          {parties.length === 0 ? (
-            <div className="rounded-2xl border border-dashed border-white/10 bg-[#0d1720] p-6 text-xs text-slate-400">
-              No watch parties created yet.
-            </div>
-          ) : (
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
-              {parties.map((room) => (
-                <Link
-                  key={room.code}
-                  href={`/party/${room.code}`}
-                  className="flex items-center justify-between rounded-2xl border border-white/[0.07] bg-[#101c26] p-4 transition hover:border-[#2bf0e3]/45"
-                >
-                  <div className="min-w-0 pr-3">
-                    <div className="flex items-center gap-2">
-                      <span className="rounded bg-[#132d36] px-2 py-0.5 font-mono text-xs font-bold text-[#2bf0e3]">
-                        {room.code}
-                      </span>
-                      <span className="text-xs text-slate-400">
-                        {room.activeCount} online
-                      </span>
-                    </div>
-                    <p className="mt-2 truncate text-sm font-semibold text-white">
-                      {room.title}
-                    </p>
-                    <p className="text-xs text-slate-400">
-                      Host: {room.hostName} ·{" "}
-                      {room.isPlaying ? "Playing" : "Paused"} at{" "}
-                      {formatClock(room.positionSec)}
-                    </p>
-                  </div>
-                  <ArrowRight size={17} className="shrink-0 text-slate-400" />
-                </Link>
               ))}
             </div>
           )}

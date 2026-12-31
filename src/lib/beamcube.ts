@@ -50,7 +50,7 @@ export function buildBeamCubeEmbedUrl(opts: BeamCubeEmbedOptions): string {
   }
   if (opts.sub) params.set("sub", opts.sub);
 
-  const hex = (opts.color ?? "2bf0e3").replace(/^#/, "");
+  const hex = (opts.color ?? "95ff50").replace(/^#/, "");
   if (/^([0-9a-f]{3}|[0-9a-f]{6})$/i.test(hex)) {
     params.set("color", hex);
   }

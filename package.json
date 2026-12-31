@@ -10,7 +10,10 @@
     "test": "node --experimental-strip-types --test src/lib/__tests__/*.test.ts",
     "db:up": "docker compose up -d postgres",
     "db:down": "docker compose down",
-    "db:migrate": "node scripts/migrate.mjs"
+    "db:migrate": "node scripts/migrate.mjs",
+    "docker:up": "docker compose up -d --build",
+    "docker:down": "docker compose down",
+    "docker:logs": "docker compose logs -f web"
   },
   "dependencies": {
     "@phosphor-icons/react": "^2.1.7",

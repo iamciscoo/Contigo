@@ -9,6 +9,7 @@ create table if not exists public.parties (
   backdrop_path text,
   season integer not null default 1 check (season >= 1),
   episode integer not null default 1 check (episode >= 1),
+  started boolean not null default false,
   is_playing boolean not null default false,
   position_sec double precision not null default 0 check (position_sec >= 0),
   duration_sec double precision not null default 0 check (duration_sec >= 0),
@@ -25,6 +26,7 @@ create table if not exists public.party_participants (
   client_id text not null,
   display_name text not null,
   is_host boolean not null default false,
+  ready_to_play boolean not null default false,
   last_seen_at timestamptz not null default now(),
   primary key (party_code, client_id)
 );

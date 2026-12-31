@@ -3,7 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { AppShell } from "@/components/AppShell";
-import { MediaCard } from "@/components/MediaCard";
+import { PosterCard } from "@/components/PosterCard";
 import { loadLocalProfile, loadTabSessionId } from "@/lib/client-id";
 import type { FavoriteItem, MediaItem } from "@/lib/types";
 
@@ -65,32 +65,33 @@ export default function FavoritesPage() {
   }
 
   return (
-    <AppShell>
-      <div className="space-y-6">
+    <AppShell ambientBackdropPath={items[0]?.backdropPath ?? null}>
+      <div className="mx-auto max-w-[1520px] space-y-6 px-4 sm:px-6 lg:px-12">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight text-white">
-            Favourites
+          <h1 className="text-3xl font-extrabold tracking-tight text-white">
+            My List
           </h1>
-          <p className="mt-1 text-xs text-slate-400">
-            Saved movies and series ready for your next watch party.
+          <p className="mt-1 text-xs text-white/55">
+            Saved movies and series queued for your next watch party.
           </p>
         </div>
 
         {loading ? (
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-            {Array.from({ length: 4 }).map((_, i) => (
+          <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5">
+            {Array.from({ length: 5 }).map((_, i) => (
               <div
                 key={i}
-                className="aspect-[16/12] animate-pulse rounded-2xl bg-[#101c26]"
+                className="aspect-[2/3] animate-pulse rounded-xl bg-white/[0.05]"
               />
             ))}
           </div>
         ) : items.length === 0 ? (
-          <div className="rounded-2xl border border-dashed border-white/10 bg-[#0d1720] p-8 text-center text-sm text-slate-400">
-            No favourites saved yet. Click the heart icon on any movie or series to save it here.
+          <div className="glass-panel rounded-3xl p-10 text-center text-sm text-white/55">
+            Your list is empty. Tap + or the heart icon on any title to save it
+            here.
           </div>
         ) : (
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+          <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6">
             {items.map((fav) => {
               const cardItem: MediaItem = {
                 id: fav.tmdbId,
@@ -104,9 +105,10 @@ export default function FavoritesPage() {
                 genreIds: [],
               };
               return (
-                <MediaCard
+                <PosterCard
                   key={`${fav.mediaType}:${fav.tmdbId}`}
                   item={cardItem}
+                  fluid
                   favorited
                   creatingParty={busyId === `${fav.mediaType}:${fav.tmdbId}`}
                   onStartParty={startParty}

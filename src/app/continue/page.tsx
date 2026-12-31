@@ -45,14 +45,14 @@ export default function ContinueWatchingPage() {
   }
 
   return (
-    <AppShell>
-      <div className="space-y-6">
+    <AppShell ambientBackdropPath={items[0]?.backdropPath ?? null}>
+      <div className="mx-auto max-w-[1520px] space-y-6 px-4 sm:px-6 lg:px-12">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight text-white">
+          <h1 className="text-3xl font-extrabold tracking-tight text-white">
             Continue Watching
           </h1>
-          <p className="mt-1 text-xs text-slate-400">
-            Pick up right where your last session paused, in a fresh watch party.
+          <p className="mt-1 text-xs text-white/55">
+            Pick up right where your last watch party paused.
           </p>
         </div>
 
@@ -61,13 +61,14 @@ export default function ContinueWatchingPage() {
             {Array.from({ length: 3 }).map((_, i) => (
               <div
                 key={i}
-                className="aspect-video animate-pulse rounded-2xl bg-[#101c26]"
+                className="aspect-video animate-pulse rounded-2xl bg-white/[0.05]"
               />
             ))}
           </div>
         ) : items.length === 0 ? (
-          <div className="rounded-2xl border border-dashed border-white/10 bg-[#0d1720] p-8 text-center text-sm text-slate-400">
-            Nothing in progress yet. Play a movie or series in a watch party to save your spot automatically.
+          <div className="glass-panel rounded-3xl p-10 text-center text-sm text-white/55">
+            Nothing in progress yet. Play a movie or series in a watch party to
+            save your spot automatically.
           </div>
         ) : (
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
@@ -85,24 +86,24 @@ export default function ContinueWatchingPage() {
               return (
                 <div
                   key={`${item.mediaType}:${item.tmdbId}`}
-                  className="overflow-hidden rounded-2xl border border-white/[0.07] bg-[#101c26]"
+                  className="glass-panel overflow-hidden rounded-2xl"
                 >
-                  <div className="relative aspect-video bg-[#0b131b]">
+                  <div className="relative aspect-video bg-black/50">
                     {img && (
                       <Image
                         src={img}
                         alt={item.title}
                         fill
-                        sizes="400px"
+                        sizes="420px"
                         className="object-cover"
                       />
                     )}
-                    <div className="absolute inset-0 bg-gradient-to-t from-[#091016] via-transparent to-transparent" />
+                    <div className="absolute inset-0 bg-gradient-to-t from-black/90 via-transparent to-transparent" />
                     <div className="absolute inset-x-4 bottom-3">
                       <p className="truncate font-semibold text-white">
                         {item.title}
                       </p>
-                      <div className="mt-1 flex items-center justify-between font-mono text-[11px] text-slate-300">
+                      <div className="mt-1 flex items-center justify-between font-mono text-[11px] text-white/75">
                         <span>{formatClock(item.positionSec)}</span>
                         <span>
                           {item.durationSec > 0
@@ -110,9 +111,9 @@ export default function ContinueWatchingPage() {
                             : ""}
                         </span>
                       </div>
-                      <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-white/20">
+                      <div className="mt-1 h-1 overflow-hidden rounded-full bg-white/20">
                         <div
-                          className="h-full rounded-full bg-[#2bf0e3]"
+                          className="h-full rounded-full bg-[#95ff50]"
                           style={{ width: `${pct}%` }}
                         />
                       </div>
@@ -122,7 +123,7 @@ export default function ContinueWatchingPage() {
                     <button
                       type="button"
                       onClick={() => resumeParty(item)}
-                      className="inline-flex w-full items-center justify-center gap-2 rounded-full bg-[#2bf0e3] py-2 text-xs font-bold text-[#071519] hover:bg-[#53f7ec]"
+                      className="btn-tactile inline-flex w-full items-center justify-center gap-2 rounded-full bg-white py-2 text-xs font-bold text-[#07070b] hover:bg-white/90"
                     >
                       <UsersThree size={15} weight="fill" />
                       <span>Resume in Watch Party</span>

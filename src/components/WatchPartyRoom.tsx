@@ -5,6 +5,8 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import {
   ArrowsClockwise,
   Check,
+  CheckCircle,
+  Circle,
   Copy,
   FastForward,
   MagnifyingGlass,
@@ -16,6 +18,7 @@ import {
   WarningCircle,
 } from "@phosphor-icons/react";
 import { AppShell } from "./AppShell";
+import { GlassSelect } from "./GlassSelect";
 import { PartyChatPanel } from "./PartyChatPanel";
 import { buildBeamCubeEmbedUrl } from "@/lib/beamcube";
 import { computeExpectedTime, formatClock } from "@/lib/sync";
@@ -54,6 +57,8 @@ export function WatchPartyRoom({
     driftSec,
     mutedForAutoplay,
     playerError,
+    readyGate,
+    amIReady,
     sendPlaybackAction,
     changeMedia,
     sendChatMessage,
@@ -72,26 +77,39 @@ export function WatchPartyRoom({
   const [switchResults, setSwitchResults] = useState<MediaItem[]>([]);
   const [manualTmdbId, setManualTmdbId] = useState("");
   const [manualType, setManualType] = useState<MediaType>("movie");
+  const [actionBusy, setActionBusy] = useState(false);
 
-  // Compute iframe src ONLY when media identity changes (never reload iframe on seek/play/pause!)
   const mediaKey = party
     ? `${party.mediaType}:${party.tmdbId}:${party.season}:${party.episode}`
     : "";
 
+  // Deterministic initial start second using snapshot server clock (avoids SSR hydration mismatch).
   const initialStartRef = useRef<{
     key: string;
     startSec: number;
     autoplay: boolean;
   }>({
-    key: "",
-    startSec: 0,
-    autoplay: false,
+    key: initialSnapshot
+      ? `${initialSnapshot.party.mediaType}:${initialSnapshot.party.tmdbId}:${initialSnapshot.party.season}:${initialSnapshot.party.episode}`
+      : "",
+    startSec: initialSnapshot
+      ? Math.floor(
+          computeExpectedTime(
+            initialSnapshot.party,
+            initialSnapshot.serverNowMs
+          )
+        )
+      : 0,
+    autoplay: Boolean(
+      initialSnapshot?.party.started && initialSnapshot?.party.isPlaying
+    ),
   });
+
   if (party && initialStartRef.current.key !== mediaKey) {
     initialStartRef.current = {
       key: mediaKey,
-      startSec: Math.floor(computeExpectedTime(party, Date.now())),
-      autoplay: party.isPlaying,
+      startSec: Math.floor(party.positionSec),
+      autoplay: Boolean(party.started && party.isPlaying),
     };
   }
 
@@ -105,14 +123,13 @@ export function WatchPartyRoom({
       startSec: initialStartRef.current.startSec,
       autoplay: initialStartRef.current.autoplay,
       sub: profile.subtitleLang || "en",
-      color: "2bf0e3",
+      color: "95ff50",
       next: false,
       episodes: false,
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [mediaKey, profile.subtitleLang]);
 
-  // Fetch TV seasons/episodes for synced episode switching
   useEffect(() => {
     if (!party || party.mediaType !== "tv") {
       setTvDetails(null);
@@ -139,7 +156,7 @@ export function WatchPartyRoom({
       setCopied(true);
       setTimeout(() => setCopied(false), 2000);
     } catch {
-      // Fallback ignored if clipboard blocked.
+      // Ignore if clipboard unavailable.
     }
   }
 
@@ -152,35 +169,60 @@ export function WatchPartyRoom({
     setSwitchResults(data.results ?? []);
   }
 
+  async function handlePrimaryButton() {
+    if (!party || actionBusy) return;
+    setActionBusy(true);
+    try {
+      if (!party.started) {
+        if (amIReady) {
+          await sendPlaybackAction("unready", party.positionSec);
+        } else {
+          await sendPlaybackAction("play", party.positionSec);
+        }
+      } else if (party.isPlaying) {
+        await sendPlaybackAction("pause", localTime);
+      } else {
+        await sendPlaybackAction("play", localTime);
+      }
+    } finally {
+      setActionBusy(false);
+    }
+  }
+
   if (loading) {
     return (
-      <AppShell>
-        <div className="h-[60vh] animate-pulse rounded-[22px] bg-[#101c26]" />
+      <AppShell showBack>
+        <div className="mx-auto max-w-[1520px] px-4 sm:px-6 lg:px-12">
+          <div className="h-[62vh] animate-pulse rounded-3xl bg-white/[0.05]" />
+        </div>
       </AppShell>
     );
   }
 
   if (error || !party) {
     return (
-      <AppShell>
-        <div className="mx-auto max-w-lg rounded-[22px] border border-white/10 bg-[#101c26] p-8 text-center">
-          <WarningCircle
-            size={36}
-            weight="fill"
-            className="mx-auto text-amber-400"
-          />
-          <h1 className="mt-3 text-xl font-bold text-white">
-            {error ?? "Watch party not found"}
-          </h1>
-          <p className="mt-2 text-xs text-slate-400">
-            Double-check the 6-character room code or start a fresh watch party.
-          </p>
-          <Link
-            href="/party"
-            className="mt-5 inline-flex h-10 items-center rounded-full bg-[#2bf0e3] px-5 text-xs font-bold text-[#071519]"
-          >
-            Back to Watch Party Hub
-          </Link>
+      <AppShell showBack>
+        <div className="mx-auto max-w-lg px-4 pt-12">
+          <div className="glass-panel rounded-3xl p-8 text-center">
+            <WarningCircle
+              size={36}
+              weight="fill"
+              className="mx-auto text-amber-400"
+            />
+            <h1 className="mt-3 text-xl font-bold text-white">
+              {error ?? "Watch party not found"}
+            </h1>
+            <p className="mt-2 text-xs text-white/60">
+              Double-check the 6-character room code or start a fresh watch
+              party.
+            </p>
+            <Link
+              href="/party"
+              className="btn-tactile mt-5 inline-flex h-11 items-center rounded-full bg-white px-6 text-xs font-bold text-[#07070b]"
+            >
+              Back to Watch Party Hub
+            </Link>
+          </div>
         </div>
       </AppShell>
     );
@@ -188,35 +230,39 @@ export function WatchPartyRoom({
 
   const displayedTime = scrubbing ?? localTime;
   const effectiveDuration = Math.max(duration, party.durationSec, displayedTime);
-  const inSync = Math.abs(driftSec) <= 1.5;
+  const inSync = !party.started || Math.abs(driftSec) <= 1.5;
 
   return (
-    <AppShell>
-      <div className="space-y-5">
-        {/* Top Party Header */}
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-white/[0.07] bg-[#0f1a24] px-4 py-3 sm:px-5">
+    <AppShell showBack ambientBackdropPath={party.backdropPath}>
+      <div className="mx-auto max-w-[1520px] space-y-5 px-4 sm:px-6 lg:px-12">
+        {/* Room Header */}
+        <div className="glass-panel flex flex-wrap items-center justify-between gap-3 rounded-3xl px-5 py-3.5">
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-2">
-              <span className="rounded-md bg-[#132d36] px-2.5 py-0.5 font-mono text-xs font-bold tracking-wider text-[#2bf0e3]">
+              <span className="rounded-full bg-[#95ff50]/15 px-3 py-0.5 font-mono text-xs font-bold tracking-wider text-[#95ff50]">
                 ROOM {party.code}
               </span>
               <span
-                className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[11px] font-medium ${
-                  inSync
-                    ? "bg-emerald-500/15 text-emerald-300"
-                    : "bg-amber-500/15 text-amber-300"
+                className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${
+                  !party.started
+                    ? "bg-[#95ff50]/12 text-[#c9ffab]"
+                    : inSync
+                      ? "bg-white/10 text-[#95ff50]"
+                      : "bg-amber-500/20 text-amber-200"
                 }`}
               >
                 <span
                   className={`h-1.5 w-1.5 rounded-full ${
-                    inSync ? "bg-emerald-400" : "bg-amber-400"
+                    !party.started || inSync ? "bg-[#95ff50]" : "bg-amber-400"
                   }`}
                 />
-                {inSync
-                  ? "In Sync"
-                  : `Drift ${driftSec > 0 ? "+" : ""}${driftSec.toFixed(1)}s`}
+                {!party.started
+                  ? `Ready Check ${readyGate.readyCount}/${Math.max(1, readyGate.total)}`
+                  : inSync
+                    ? "In Sync"
+                    : `Drift ${driftSec > 0 ? "+" : ""}${driftSec.toFixed(1)}s`}
               </span>
-              <span className="rounded-full bg-white/[0.06] px-2.5 py-0.5 text-[11px] text-slate-300">
+              <span className="rounded-full bg-white/[0.06] px-2.5 py-0.5 text-[11px] text-white/60">
                 {transport === "supabase"
                   ? "Supabase Realtime"
                   : transport === "sse"
@@ -224,10 +270,11 @@ export function WatchPartyRoom({
                     : "Connecting..."}
               </span>
             </div>
-            <h1 className="mt-1.5 truncate text-lg font-bold text-white sm:text-xl">
+
+            <h1 className="mt-1.5 truncate text-lg font-bold tracking-tight text-white sm:text-xl">
               {party.title}
               {party.mediaType === "tv" && (
-                <span className="ml-2 font-mono text-sm font-semibold text-[#2bf0e3]">
+                <span className="ml-2 font-mono text-sm font-semibold text-[#95ff50]">
                   S{String(party.season).padStart(2, "0")}E
                   {String(party.episode).padStart(2, "0")}
                 </span>
@@ -239,26 +286,26 @@ export function WatchPartyRoom({
             <button
               type="button"
               onClick={() => setSwitchOpen((v) => !v)}
-              className="inline-flex h-9 items-center gap-1.5 rounded-full border border-white/10 bg-[#152533] px-3.5 text-xs font-semibold text-slate-100 hover:border-white/20"
+              className="btn-tactile inline-flex h-10 items-center gap-1.5 rounded-full border border-white/15 bg-white/[0.07] px-4 text-xs font-semibold text-white hover:bg-white/14"
             >
-              <MagnifyingGlass size={14} />
+              <MagnifyingGlass size={14} weight="bold" />
               <span>Change Title</span>
             </button>
 
             <button
               type="button"
               onClick={copyInviteLink}
-              className="inline-flex h-9 items-center gap-1.5 rounded-full bg-[#2bf0e3] px-4 text-xs font-bold text-[#071519] transition hover:bg-[#53f7ec]"
+              className="btn-tactile inline-flex h-10 items-center gap-1.5 rounded-full bg-white px-5 text-xs font-bold text-[#07070b] hover:bg-white/90"
             >
               {copied ? <Check size={14} weight="bold" /> : <Copy size={14} />}
-              <span>{copied ? "Invite Link Copied" : "Copy Invite Link"}</span>
+              <span>{copied ? "Link Copied" : "Copy Invite Link"}</span>
             </button>
           </div>
         </div>
 
         {/* Inline Title Switcher */}
         {switchOpen && (
-          <div className="space-y-4 rounded-2xl border border-[#2bf0e3]/30 bg-[#0f1d28] p-4">
+          <div className="popover-enter glass-panel origin-top space-y-4 rounded-3xl border-[#95ff50]/30 p-5">
             <div className="flex flex-wrap items-center gap-2">
               <input
                 type="text"
@@ -267,13 +314,13 @@ export function WatchPartyRoom({
                 onKeyDown={(e) => {
                   if (e.key === "Enter") searchSwitchTitles();
                 }}
-                placeholder="Search TMDB movie or series to switch everyone's screen..."
-                className="h-10 min-w-[220px] flex-1 rounded-xl border border-white/10 bg-[#0a141c] px-3.5 text-xs text-white focus:border-[#2bf0e3] focus:outline-none"
+                placeholder="Search TMDB movie or series to load for everyone..."
+                className="h-10 min-w-[220px] flex-1 rounded-full border border-white/15 bg-black/40 px-4 text-xs text-white placeholder:text-white/45 focus:border-white/40 focus:outline-none"
               />
               <button
                 type="button"
                 onClick={searchSwitchTitles}
-                className="h-10 rounded-full bg-[#2bf0e3] px-4 text-xs font-bold text-[#071519]"
+                className="btn-tactile h-10 rounded-full bg-white px-5 text-xs font-bold text-[#07070b]"
               >
                 Search
               </button>
@@ -297,18 +344,18 @@ export function WatchPartyRoom({
                       });
                       setSwitchOpen(false);
                     }}
-                    className="flex items-center justify-between rounded-xl border border-white/10 bg-[#12222f] px-3 py-2 text-left text-xs hover:border-[#2bf0e3]/50"
+                    className="btn-tactile flex items-center justify-between rounded-2xl border border-white/10 bg-white/[0.05] px-3.5 py-2.5 text-left text-xs hover:border-white/30"
                   >
                     <div className="min-w-0 pr-2">
                       <p className="truncate font-semibold text-white">
                         {item.title}
                       </p>
-                      <p className="text-[11px] text-slate-400">
-                        {item.mediaType === "tv" ? "Series" : "Movie"} ·{" "}
-                        {item.releaseYear}
+                      <p className="text-[11px] text-white/55">
+                        {item.mediaType === "tv" ? "Series" : "Movie"}
+                        {item.releaseYear ? ` · ${item.releaseYear}` : ""}
                       </p>
                     </div>
-                    <span className="shrink-0 font-semibold text-[#2bf0e3]">
+                    <span className="shrink-0 font-semibold text-[#95ff50]">
                       Load
                     </span>
                   </button>
@@ -316,25 +363,25 @@ export function WatchPartyRoom({
               </div>
             )}
 
-            <div className="flex flex-wrap items-center gap-2 border-t border-white/[0.06] pt-3 text-xs">
-              <span className="text-slate-400">Or switch by TMDB ID:</span>
-              <select
+            <div className="flex flex-wrap items-center gap-2 border-t border-white/[0.08] pt-3 text-xs">
+              <span className="text-white/55">Or switch by TMDB ID:</span>
+              <GlassSelect
+                size="sm"
                 value={manualType}
-                onChange={(e) =>
-                  setManualType(e.target.value === "tv" ? "tv" : "movie")
-                }
-                className="h-9 rounded-lg border border-white/10 bg-[#0a141c] px-2 text-white"
-              >
-                <option value="movie">Movie</option>
-                <option value="tv">Series</option>
-              </select>
+                ariaLabel="Media kind"
+                onChange={(v) => setManualType(v === "tv" ? "tv" : "movie")}
+                options={[
+                  { value: "movie", label: "Movie" },
+                  { value: "tv", label: "Series" },
+                ]}
+              />
               <input
                 type="number"
                 min={1}
                 placeholder="TMDB ID"
                 value={manualTmdbId}
                 onChange={(e) => setManualTmdbId(e.target.value)}
-                className="h-9 w-28 rounded-lg border border-white/10 bg-[#0a141c] px-2.5 text-white"
+                className="h-9 w-28 rounded-full border border-white/15 bg-[#12101a] px-3 text-white"
               />
               <button
                 type="button"
@@ -350,7 +397,7 @@ export function WatchPartyRoom({
                   });
                   setSwitchOpen(false);
                 }}
-                className="h-9 rounded-full bg-white/10 px-3.5 font-semibold text-white hover:bg-white/20"
+                className="btn-tactile h-9 rounded-full bg-white/12 px-4 font-semibold text-white hover:bg-white/20"
               >
                 Switch All Viewers
               </button>
@@ -358,11 +405,11 @@ export function WatchPartyRoom({
           </div>
         )}
 
-        {/* Main 2-column stage: Player + Controls | Chat & Participants */}
+        {/* Main Cinema Stage + Live Party Chat */}
         <div className="grid grid-cols-1 gap-5 xl:grid-cols-[1fr_340px]">
           <div className="space-y-4">
             {/* BeamCube Embedded Player */}
-            <div className="relative overflow-hidden rounded-[22px] border border-white/[0.08] bg-black shadow-2xl">
+            <div className="relative overflow-hidden rounded-3xl border border-white/10 bg-black shadow-2xl shadow-black/70">
               <iframe
                 key={mediaKey}
                 ref={iframeRef}
@@ -377,150 +424,238 @@ export function WatchPartyRoom({
                 <button
                   type="button"
                   onClick={unmutePlayer}
-                  className="absolute right-4 top-4 z-20 inline-flex items-center gap-2 rounded-full bg-[#2bf0e3] px-4 py-2 text-xs font-bold text-[#071519] shadow-xl hover:bg-[#53f7ec]"
+                  className="btn-tactile absolute right-4 top-4 z-20 inline-flex items-center gap-2 rounded-full bg-white px-4 py-2 text-xs font-bold text-[#07070b] shadow-xl hover:bg-white/90"
                 >
                   <SpeakerSlash size={15} weight="fill" />
-                  <span>Muted to stay in sync — Click to unmute</span>
+                  <span>Muted to stay in sync. Click to unmute</span>
                 </button>
               )}
 
               {playerError && (
-                <div className="border-t border-rose-500/30 bg-rose-950/70 px-4 py-2.5 text-xs text-rose-100">
+                <div className="border-t border-rose-500/30 bg-rose-950/75 px-4 py-2.5 text-xs text-rose-100">
                   {playerError}
                 </div>
               )}
             </div>
 
-            {/* Synchronized Transport Controls */}
-            <div className="space-y-3 rounded-[20px] border border-white/[0.07] bg-[#0f1a24] p-4">
-              <div className="flex flex-wrap items-center justify-between gap-3">
-                <div className="flex items-center gap-2">
-                  <button
-                    type="button"
-                    onClick={() =>
-                      sendPlaybackAction(
-                        party.isPlaying ? "pause" : "play",
-                        localTime
-                      )
-                    }
-                    className="inline-flex h-11 items-center gap-2 rounded-full bg-[#2bf0e3] px-5 text-xs font-bold text-[#071519] transition hover:bg-[#53f7ec] active:scale-[0.98]"
-                  >
-                    {party.isPlaying ? (
-                      <>
-                        <Pause size={16} weight="fill" />
-                        <span>Pause for Everyone</span>
-                      </>
-                    ) : (
-                      <>
-                        <Play size={16} weight="fill" />
-                        <span>Play for Everyone</span>
-                      </>
-                    )}
-                  </button>
+            {/* Ready-Check Gate (before playback starts) OR Live Sync Controls (once started) */}
+            {!party.started ? (
+              <div className="glass-panel rounded-3xl border-[#95ff50]/25 p-5">
+                <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
+                  <div>
+                    <p className="text-sm font-bold text-white">
+                      Everyone presses Play to start together
+                    </p>
+                    <p className="mt-0.5 text-xs text-white/60">
+                      {readyGate.waitingNames.length > 0 && amIReady
+                        ? `Waiting for ${readyGate.waitingNames.join(", ")} to press Play.`
+                        : "Once all viewers in this room press Play, the video starts at the exact same moment."}
+                    </p>
+                  </div>
 
                   <button
                     type="button"
-                    onClick={() =>
-                      sendPlaybackAction("seek", Math.max(0, localTime - 10))
-                    }
-                    aria-label="Rewind 10 seconds for everyone"
-                    className="inline-flex h-10 items-center gap-1 rounded-full bg-[#162735] px-3 text-xs font-semibold text-slate-200 hover:bg-[#1e3446]"
+                    disabled={actionBusy}
+                    onClick={handlePrimaryButton}
+                    className={`btn-tactile inline-flex h-12 shrink-0 items-center gap-2.5 whitespace-nowrap rounded-full px-6 text-sm font-bold shadow-lg ${
+                      amIReady
+                        ? "border border-[#95ff50]/50 bg-[#95ff50]/18 text-[#c9ffab] hover:bg-[#95ff50]/25"
+                        : "bg-white text-[#07070b] hover:bg-white/90"
+                    }`}
                   >
-                    <Rewind size={14} weight="fill" />
-                    <span>-10s</span>
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => sendPlaybackAction("seek", localTime + 10)}
-                    aria-label="Forward 10 seconds for everyone"
-                    className="inline-flex h-10 items-center gap-1 rounded-full bg-[#162735] px-3 text-xs font-semibold text-slate-200 hover:bg-[#1e3446]"
-                  >
-                    <span>+10s</span>
-                    <FastForward size={14} weight="fill" />
+                    <span
+                      className={`state-label inline-flex items-center gap-2 ${
+                        actionBusy ? "state-label-blur" : ""
+                      }`}
+                    >
+                      {amIReady ? (
+                        <>
+                          <CheckCircle
+                            size={18}
+                            weight="fill"
+                            className="text-[#95ff50]"
+                          />
+                          <span>
+                            Ready ({readyGate.readyCount}/
+                            {Math.max(1, readyGate.total)}) · Cancel
+                          </span>
+                        </>
+                      ) : (
+                        <>
+                          <Play size={17} weight="fill" />
+                          <span>
+                            Press Play ({readyGate.readyCount}/
+                            {Math.max(1, readyGate.total)})
+                          </span>
+                        </>
+                      )}
+                    </span>
                   </button>
                 </div>
 
-                <div className="flex items-center gap-2">
-                  <button
-                    type="button"
-                    onClick={unmutePlayer}
-                    className="inline-flex h-9 items-center gap-1.5 rounded-full bg-[#152533] px-3 text-xs text-slate-200 hover:bg-[#1c3042]"
-                  >
-                    <SpeakerHigh size={14} />
-                    <span>Unmute</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={forceResync}
-                    className="inline-flex h-9 items-center gap-1.5 rounded-full border border-[#2bf0e3]/35 bg-[#122b35] px-3.5 text-xs font-semibold text-[#2bf0e3] hover:bg-[#173642]"
-                  >
-                    <ArrowsClockwise size={14} />
-                    <span>Force Sync</span>
-                  </button>
-                </div>
-              </div>
-
-              {/* Shared Scrub Timeline */}
-              <div className="space-y-1.5">
-                <input
-                  type="range"
-                  min={0}
-                  max={Math.max(1, Math.floor(effectiveDuration))}
-                  value={Math.floor(displayedTime)}
-                  aria-label="Seek watch party timeline"
-                  onChange={(e) => setScrubbing(Number(e.target.value))}
-                  onMouseUp={(e) => {
-                    const target = Number(e.currentTarget.value);
-                    setScrubbing(null);
-                    sendPlaybackAction("seek", target);
-                  }}
-                  onTouchEnd={(e) => {
-                    const target = Number(e.currentTarget.value);
-                    setScrubbing(null);
-                    sendPlaybackAction("seek", target);
-                  }}
-                  className="h-2 w-full cursor-pointer accent-[#2bf0e3]"
-                />
-                <div className="flex items-center justify-between font-mono text-[11px] text-slate-400">
-                  <span>{formatClock(displayedTime)}</span>
-                  <span>
-                    {playerReady
-                      ? localIsPlaying
-                        ? "Playing in sync"
-                        : "Paused in sync"
-                      : "Click Play above or inside video to start"}
-                  </span>
-                  <span>
-                    {effectiveDuration > 0 ? formatClock(effectiveDuration) : "--:--"}
-                  </span>
+                {/* Per-viewer ready pills */}
+                <div className="mt-4 flex flex-wrap gap-2 border-t border-white/[0.08] pt-3.5">
+                  {participants.map((p) => (
+                    <span
+                      key={p.clientId}
+                      className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-medium ${
+                        p.readyToPlay
+                          ? "bg-[#95ff50]/15 text-[#c9ffab] ring-1 ring-[#95ff50]/40"
+                          : "bg-white/[0.05] text-white/60 ring-1 ring-white/10"
+                      }`}
+                    >
+                      {p.readyToPlay ? (
+                        <CheckCircle
+                          size={14}
+                          weight="fill"
+                          className="text-[#95ff50]"
+                        />
+                      ) : (
+                        <Circle size={13} className="text-white/40" />
+                      )}
+                      <span>{p.displayName}</span>
+                      <span className="text-[10px] opacity-70">
+                        {p.readyToPlay ? "Ready" : "Waiting"}
+                      </span>
+                    </span>
+                  ))}
                 </div>
               </div>
-            </div>
+            ) : (
+              <div className="glass-panel space-y-3 rounded-3xl p-4 sm:p-5">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      disabled={actionBusy}
+                      onClick={handlePrimaryButton}
+                      className="btn-tactile inline-flex h-11 items-center gap-2 rounded-full bg-white px-5 text-xs font-bold text-[#07070b] hover:bg-white/90"
+                    >
+                      <span
+                        className={`state-label inline-flex items-center gap-2 ${
+                          actionBusy ? "state-label-blur" : ""
+                        }`}
+                      >
+                        {party.isPlaying ? (
+                          <>
+                            <Pause size={16} weight="fill" />
+                            <span>Pause for Everyone</span>
+                          </>
+                        ) : (
+                          <>
+                            <Play size={16} weight="fill" />
+                            <span>Resume for Everyone</span>
+                          </>
+                        )}
+                      </span>
+                    </button>
 
-            {/* Series Episode Switcher (syncs every participant) */}
+                    <button
+                      type="button"
+                      onClick={() =>
+                        sendPlaybackAction("seek", Math.max(0, localTime - 10))
+                      }
+                      aria-label="Rewind 10 seconds for everyone"
+                      className="btn-tactile inline-flex h-10 items-center gap-1 rounded-full bg-white/[0.08] px-3.5 text-xs font-semibold text-white hover:bg-white/15"
+                    >
+                      <Rewind size={14} weight="fill" />
+                      <span>-10s</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => sendPlaybackAction("seek", localTime + 10)}
+                      aria-label="Forward 10 seconds for everyone"
+                      className="btn-tactile inline-flex h-10 items-center gap-1 rounded-full bg-white/[0.08] px-3.5 text-xs font-semibold text-white hover:bg-white/15"
+                    >
+                      <span>+10s</span>
+                      <FastForward size={14} weight="fill" />
+                    </button>
+                  </div>
+
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={unmutePlayer}
+                      className="btn-tactile inline-flex h-9 items-center gap-1.5 rounded-full bg-white/[0.07] px-3.5 text-xs text-white/85 hover:bg-white/14"
+                    >
+                      <SpeakerHigh size={14} />
+                      <span>Unmute</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={forceResync}
+                      className="btn-tactile inline-flex h-9 items-center gap-1.5 rounded-full border border-[#95ff50]/40 bg-[#95ff50]/12 px-3.5 text-xs font-semibold text-[#95ff50] hover:bg-[#95ff50]/20"
+                    >
+                      <ArrowsClockwise size={14} />
+                      <span>Force Sync</span>
+                    </button>
+                  </div>
+                </div>
+
+                {/* Shared Timeline */}
+                <div className="space-y-1.5">
+                  <input
+                    type="range"
+                    min={0}
+                    max={Math.max(1, Math.floor(effectiveDuration))}
+                    value={Math.floor(displayedTime)}
+                    aria-label="Seek watch party timeline"
+                    onChange={(e) => setScrubbing(Number(e.target.value))}
+                    onMouseUp={(e) => {
+                      const target = Number(e.currentTarget.value);
+                      setScrubbing(null);
+                      sendPlaybackAction("seek", target);
+                    }}
+                    onTouchEnd={(e) => {
+                      const target = Number(e.currentTarget.value);
+                      setScrubbing(null);
+                      sendPlaybackAction("seek", target);
+                    }}
+                    className="h-2 w-full cursor-pointer accent-[#95ff50]"
+                  />
+                  <div className="flex items-center justify-between font-mono text-[11px] text-white/55">
+                    <span>{formatClock(displayedTime)}</span>
+                    <span>
+                      {playerReady
+                        ? localIsPlaying
+                          ? "Playing in sync"
+                          : "Paused together"
+                        : "Syncing player..."}
+                    </span>
+                    <span>
+                      {effectiveDuration > 0
+                        ? formatClock(effectiveDuration)
+                        : "--:--"}
+                    </span>
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {/* Series Episode Switcher */}
             {party.mediaType === "tv" && (
-              <div className="space-y-3 rounded-[20px] border border-white/[0.07] bg-[#0f1a24] p-4">
+              <div className="glass-panel space-y-3 rounded-3xl p-4 sm:p-5">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <h2 className="text-sm font-semibold text-white">
                     Synced Episode Selector
                   </h2>
                   <div className="flex items-center gap-2 text-xs">
-                    <label className="text-slate-400">S</label>
+                    <label className="text-white/55">S</label>
                     <input
                       type="number"
                       min={1}
                       value={manualSeason}
                       onChange={(e) => setManualSeason(e.target.value)}
-                      className="h-8 w-14 rounded-lg border border-white/10 bg-[#0a141c] px-2 text-white"
+                      className="h-8 w-14 rounded-full border border-white/15 bg-black/40 px-2.5 text-center text-white"
                     />
-                    <label className="text-slate-400">E</label>
+                    <label className="text-white/55">E</label>
                     <input
                       type="number"
                       min={1}
                       value={manualEpisode}
                       onChange={(e) => setManualEpisode(e.target.value)}
-                      className="h-8 w-14 rounded-lg border border-white/10 bg-[#0a141c] px-2 text-white"
+                      className="h-8 w-14 rounded-full border border-white/15 bg-black/40 px-2.5 text-center text-white"
                     />
                     <button
                       type="button"
@@ -535,7 +670,7 @@ export function WatchPartyRoom({
                           episode: Math.max(1, Number(manualEpisode) || 1),
                         })
                       }
-                      className="h-8 rounded-full bg-[#2bf0e3] px-3.5 text-xs font-bold text-[#071519]"
+                      className="btn-tactile h-8 rounded-full bg-white px-4 text-xs font-bold text-[#07070b]"
                     >
                       Go
                     </button>
@@ -559,10 +694,10 @@ export function WatchPartyRoom({
                             episode: 1,
                           })
                         }
-                        className={`rounded-full px-3 py-1 text-xs font-semibold ${
+                        className={`btn-tactile rounded-full px-3.5 py-1 text-xs font-semibold ${
                           party.season === s.seasonNumber
-                            ? "bg-[#2bf0e3] text-[#071519]"
-                            : "bg-[#152432] text-slate-300 hover:bg-[#1b2f41]"
+                            ? "bg-white text-[#07070b]"
+                            : "bg-white/[0.07] text-white/75 hover:bg-white/14"
                         }`}
                       >
                         Season {s.seasonNumber}
@@ -592,13 +727,13 @@ export function WatchPartyRoom({
                               episode: ep.episodeNumber,
                             })
                           }
-                          className={`rounded-xl border p-2.5 text-left text-xs transition ${
+                          className={`btn-tactile rounded-2xl border p-3 text-left text-xs ${
                             isCurrent
-                              ? "border-[#2bf0e3] bg-[#13303a]"
-                              : "border-white/[0.06] bg-[#12202c] hover:border-white/20"
+                              ? "border-[#95ff50]/60 bg-[#95ff50]/12"
+                              : "border-white/[0.08] bg-white/[0.04] hover:border-white/25"
                           }`}
                         >
-                          <p className="font-mono text-[11px] font-semibold text-[#2bf0e3]">
+                          <p className="font-mono text-[11px] font-semibold text-[#95ff50]">
                             E{String(ep.episodeNumber).padStart(2, "0")}
                           </p>
                           <p className="mt-0.5 truncate font-medium text-white">
@@ -617,6 +752,7 @@ export function WatchPartyRoom({
             participants={participants}
             messages={messages}
             currentClientId={sessionId || profile.clientId}
+            partyStarted={party.started}
             onSendMessage={sendChatMessage}
           />
         </div>

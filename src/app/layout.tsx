@@ -17,9 +17,9 @@ const jetbrains = JetBrains_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "Contigo — Watch Movies & Series Together in Sync",
+  title: "Contigo | Watch Movies & Series Together in Sync",
   description:
-    "Stream movies and series together in tight real-time sync with two or more friends.",
+    "Stream movies and series together in real-time sync with two or more friends.",
 };
 
 export default function RootLayout({
@@ -30,7 +30,7 @@ export default function RootLayout({
       lang="en"
       className={`${jakarta.variable} ${jetbrains.variable} dark`}
     >
-      <body className="font-sans antialiased bg-[#091016] text-[#edf4f7] selection:bg-[#2bf0e3]/30 selection:text-white">
+      <body className="font-sans antialiased bg-[#07060d] text-[#f4f4f8] selection:bg-[#95ff50]/30 selection:text-white">
         {children}
       </body>
     </html>

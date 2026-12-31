@@ -1,9 +1,10 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useEffect, useState, type FormEvent } from "react";
+import { MagnifyingGlass } from "@phosphor-icons/react";
 import { AppShell } from "./AppShell";
-import { MediaCard } from "./MediaCard";
+import { PosterCard } from "./PosterCard";
 import { loadLocalProfile, loadTabSessionId } from "@/lib/client-id";
 import type { FavoriteItem, GenreItem, MediaItem, MediaType } from "@/lib/types";
 
@@ -26,6 +27,7 @@ export function ExploreClient({
 }: ExploreClientProps) {
   const router = useRouter();
   const [items, setItems] = useState<MediaItem[]>(initialItems);
+  const [searchInput, setSearchInput] = useState(initialQuery);
   const [mediaType, setMediaType] = useState<MediaType>(initialType);
   const [genreId, setGenreId] = useState<number | undefined>(initialGenreId);
   const [loading, setLoading] = useState(false);
@@ -34,9 +36,10 @@ export function ExploreClient({
 
   useEffect(() => {
     setItems(initialItems);
+    setSearchInput(initialQuery);
     setMediaType(initialType);
     setGenreId(initialGenreId);
-  }, [initialItems, initialType, initialGenreId]);
+  }, [initialItems, initialQuery, initialType, initialGenreId]);
 
   useEffect(() => {
     const profile = loadLocalProfile();
@@ -65,6 +68,14 @@ export function ExploreClient({
     } finally {
       setLoading(false);
     }
+  }
+
+  function submitSearch(e: FormEvent) {
+    e.preventDefault();
+    const trimmed = searchInput.trim();
+    router.push(
+      trimmed ? `/explore?q=${encodeURIComponent(trimmed)}` : "/explore"
+    );
   }
 
   async function startParty(item: MediaItem) {
@@ -123,48 +134,66 @@ export function ExploreClient({
     });
   }
 
+  const ambientBackdrop = items[0]?.backdropPath ?? null;
+
   return (
-    <AppShell initialQuery={initialQuery}>
-      <div className="space-y-6">
-        <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
+    <AppShell initialQuery={initialQuery} ambientBackdropPath={ambientBackdrop}>
+      <div className="mx-auto max-w-[1520px] space-y-7 px-4 sm:px-6 lg:px-12">
+        <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
           <div>
-            <h1 className="text-2xl font-bold tracking-tight text-white">
-              {initialQuery ? `Search: "${initialQuery}"` : "Explore Catalog"}
+            <h1 className="text-3xl font-extrabold tracking-tight text-white">
+              {initialQuery
+                ? `Results for "${initialQuery}"`
+                : mediaType === "tv"
+                  ? "TV Shows"
+                  : "Movies"}
             </h1>
-            <p className="mt-1 text-xs text-slate-400">
-              Browse TMDB movies and series, then start a synchronized Watch Party in one click.
+            <p className="mt-1 text-xs text-white/55">
+              Pick any title to open details or launch a synced Watch Party.
             </p>
           </div>
 
-          {!initialQuery && (
-            <div className="inline-flex rounded-full border border-white/10 bg-[#0f1a24] p-1">
+          <form
+            onSubmit={submitSearch}
+            className="glass-pill flex w-full items-center gap-2 rounded-full px-4 py-2 sm:w-80"
+          >
+            <MagnifyingGlass size={16} className="shrink-0 text-white/55" />
+            <input
+              type="search"
+              value={searchInput}
+              onChange={(e) => setSearchInput(e.target.value)}
+              placeholder="Search titles..."
+              className="h-7 flex-1 bg-transparent text-xs text-white placeholder:text-white/45 focus:outline-none"
+            />
+          </form>
+        </div>
+
+        {!initialQuery && (
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="glass-panel inline-flex rounded-full p-1">
               {(["movie", "tv"] as const).map((t) => (
                 <button
                   key={t}
                   type="button"
                   onClick={() => applyFilter(t, genreId)}
-                  className={`rounded-full px-4 py-1.5 text-xs font-semibold transition ${
+                  className={`btn-tactile rounded-full px-4 py-1.5 text-xs font-semibold ${
                     mediaType === t
-                      ? "bg-[#2bf0e3] text-[#071519]"
-                      : "text-slate-300 hover:text-white"
+                      ? "bg-white text-[#07070b]"
+                      : "text-white/70 hover:text-white"
                   }`}
                 >
-                  {t === "movie" ? "Movies" : "Series"}
+                  {t === "movie" ? "Movies" : "Shows"}
                 </button>
               ))}
             </div>
-          )}
-        </div>
 
-        {!initialQuery && (
-          <div className="flex flex-wrap gap-2">
             <button
               type="button"
               onClick={() => applyFilter(mediaType, undefined)}
-              className={`rounded-full px-3.5 py-1.5 text-xs font-medium transition ${
+              className={`btn-tactile rounded-full px-3.5 py-2 text-xs font-medium ${
                 !genreId
-                  ? "bg-[#163440] text-[#2bf0e3] ring-1 ring-[#2bf0e3]/40"
-                  : "bg-[#101c26] text-slate-300 hover:bg-[#162634]"
+                  ? "bg-[#95ff50]/15 text-[#95ff50] ring-1 ring-[#95ff50]/40"
+                  : "bg-white/[0.06] text-white/75 hover:bg-white/12"
               }`}
             >
               All Genres
@@ -174,10 +203,10 @@ export function ExploreClient({
                 key={g.id}
                 type="button"
                 onClick={() => applyFilter(mediaType, g.id)}
-                className={`rounded-full px-3.5 py-1.5 text-xs font-medium transition ${
+                className={`btn-tactile rounded-full px-3.5 py-2 text-xs font-medium ${
                   genreId === g.id
-                    ? "bg-[#163440] text-[#2bf0e3] ring-1 ring-[#2bf0e3]/40"
-                    : "bg-[#101c26] text-slate-300 hover:bg-[#162634]"
+                    ? "bg-[#95ff50]/15 text-[#95ff50] ring-1 ring-[#95ff50]/40"
+                    : "bg-white/[0.06] text-white/75 hover:bg-white/12"
                 }`}
               >
                 {g.name}
@@ -187,36 +216,31 @@ export function ExploreClient({
         )}
 
         {!configured ? (
-          <div className="rounded-2xl border border-[#2bf0e3]/25 bg-[#0f1c26] p-6 text-sm text-slate-300">
-            TMDB is not configured yet. Add{" "}
-            <code className="rounded bg-white/10 px-1.5 py-0.5 font-mono text-xs text-[#2bf0e3]">
-              TMDB_READ_ACCESS_TOKEN
-            </code>{" "}
-            or{" "}
-            <code className="rounded bg-white/10 px-1.5 py-0.5 font-mono text-xs text-[#2bf0e3]">
-              TMDB_API_KEY
-            </code>{" "}
-            to <code className="font-mono text-xs text-white">.env.local</code>, or launch a Watch Party directly by TMDB ID on the Watch Party page.
+          <div className="glass-panel rounded-3xl p-6 text-sm text-white/70">
+            TMDB is not configured yet. Add TMDB_READ_ACCESS_TOKEN or
+            TMDB_API_KEY in .env.local, or start a Watch Party by TMDB ID on the
+            Watch Party page.
           </div>
         ) : loading ? (
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
-            {Array.from({ length: 8 }).map((_, i) => (
+          <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6">
+            {Array.from({ length: 12 }).map((_, i) => (
               <div
                 key={i}
-                className="aspect-[16/12] animate-pulse rounded-2xl bg-[#101c26]"
+                className="aspect-[2/3] animate-pulse rounded-xl bg-white/[0.05]"
               />
             ))}
           </div>
         ) : items.length === 0 ? (
-          <div className="rounded-2xl border border-dashed border-white/10 bg-[#0d1720] p-8 text-center text-sm text-slate-400">
+          <div className="glass-panel rounded-3xl p-10 text-center text-sm text-white/55">
             No titles found matching this filter.
           </div>
         ) : (
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+          <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6">
             {items.map((item) => (
-              <MediaCard
+              <PosterCard
                 key={`${item.mediaType}:${item.id}`}
                 item={item}
+                fluid
                 favorited={favorites.has(`${item.mediaType}:${item.id}`)}
                 creatingParty={busyId === `${item.mediaType}:${item.id}`}
                 onStartParty={startParty}

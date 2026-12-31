@@ -1,18 +1,24 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { RealtimeChannel } from "@supabase/supabase-js";
 import { parseBeamCubeMessage, sendBeamCubeCommand } from "./beamcube";
-import { loadLocalProfile, loadTabSessionId, type LocalProfile } from "./client-id";
+import {
+  loadLocalProfile,
+  loadTabSessionId,
+  type LocalProfile,
+} from "./client-id";
 import { getSupabaseBrowserClient } from "./supabase";
 import {
   computeExpectedTime,
   computeServerOffsetMs,
   computeSyncCommands,
   DEFAULT_DRIFT_THRESHOLD_SEC,
+  evaluateReadyGate,
   isEchoEvent,
   shouldAcceptRevision,
   type AppliedRemoteAction,
+  type ReadyGateStatus,
 } from "./sync";
 import type {
   MediaType,
@@ -39,8 +45,10 @@ export interface UsePartySyncResult {
   driftSec: number;
   mutedForAutoplay: boolean;
   playerError: string | null;
+  readyGate: ReadyGateStatus;
+  amIReady: boolean;
   sendPlaybackAction: (
-    action: "play" | "pause" | "seek",
+    action: "play" | "unready" | "pause" | "seek",
     positionSec: number,
     isPlayingOverride?: boolean
   ) => Promise<void>;
@@ -97,7 +105,12 @@ export function usePartySync(
   const [playerError, setPlayerError] = useState<string | null>(null);
 
   const partyRef = useRef<PartyState | null>(party);
-  const localRef = useRef({ isPlaying: false, currentTime: 0, ready: false, duration: 0 });
+  const localRef = useRef({
+    isPlaying: false,
+    currentTime: 0,
+    ready: false,
+    duration: 0,
+  });
   const serverOffsetRef = useRef(0);
   const lastRevisionRef = useRef(initialSnapshot?.party.revision ?? 0);
   const appliedRemoteRef = useRef<AppliedRemoteAction | null>(null);
@@ -138,7 +151,7 @@ export function usePartySync(
       if (commands.length === 0) return;
 
       appliedRemoteRef.current = {
-        isPlaying: incoming.isPlaying,
+        isPlaying: incoming.started && incoming.isPlaying,
         targetTime: expectedTime,
         appliedAtMs: Date.now(),
         revision: incoming.revision,
@@ -153,9 +166,13 @@ export function usePartySync(
         autoplayTimerRef.current = null;
       }
 
-      if (incoming.isPlaying) {
+      if (incoming.started && incoming.isPlaying) {
         autoplayTimerRef.current = setTimeout(() => {
-          if (partyRef.current?.isPlaying && !localRef.current.isPlaying) {
+          if (
+            partyRef.current?.started &&
+            partyRef.current?.isPlaying &&
+            !localRef.current.isPlaying
+          ) {
             sendBeamCubeCommand(iframeRef.current, { command: "mute" });
             sendBeamCubeCommand(iframeRef.current, { command: "play" });
             setMutedForAutoplay(true);
@@ -172,7 +189,9 @@ export function usePartySync(
     (ev: PartyRealtimeEvent) => {
       if (ev.type === "message") {
         setMessages((prev) =>
-          prev.some((m) => m.id === ev.message.id) ? prev : [...prev, ev.message]
+          prev.some((m) => m.id === ev.message.id)
+            ? prev
+            : [...prev, ev.message]
         );
         return;
       }
@@ -181,6 +200,9 @@ export function usePartySync(
         return;
       }
       if (ev.type === "state") {
+        if (ev.participants) {
+          setParticipants(ev.participants);
+        }
         if (!shouldAcceptRevision(lastRevisionRef.current, ev.party.revision)) {
           return;
         }
@@ -208,11 +230,16 @@ export function usePartySync(
           setLocalIsPlaying(false);
           setLocalTime(0);
           setDuration(0);
+          setDriftSec(0);
           setPlayerError(null);
           return;
         }
 
-        if (ev.actorClientId && ev.actorClientId === sessionIdRef.current) {
+        if (
+          ev.actorClientId &&
+          ev.actorClientId === sessionIdRef.current &&
+          prevParty?.started === ev.party.started
+        ) {
           return;
         }
 
@@ -253,7 +280,6 @@ export function usePartySync(
     }
   }, [applyRemoteStateToPlayer, code]);
 
-  // Initial sync + clock offset calibration
   useEffect(() => {
     fetchSnapshot();
   }, [fetchSnapshot]);
@@ -299,7 +325,7 @@ export function usePartySync(
     };
   }, [code, sessionId, profile.displayName]);
 
-  // Dual realtime transport: Supabase Realtime (Vercel) OR local Postgres LISTEN/NOTIFY SSE
+  // Dual realtime transport: Supabase Realtime (Vercel) or local Postgres SSE
   useEffect(() => {
     if (!sessionId) return;
 
@@ -317,34 +343,9 @@ export function usePartySync(
         .on("broadcast", { event: "party" }, ({ payload }) => {
           if (payload) handleIncomingEvent(payload as PartyRealtimeEvent);
         })
-        .on("presence", { event: "sync" }, () => {
-          const state = channel.presenceState<{
-            clientId: string;
-            displayName: string;
-            isHost: boolean;
-          }>();
-          const live: PartyParticipant[] = [];
-          for (const entries of Object.values(state)) {
-            const first = entries[0];
-            if (first) {
-              live.push({
-                clientId: first.clientId,
-                displayName: first.displayName,
-                isHost: Boolean(first.isHost),
-                lastSeenAt: new Date().toISOString(),
-              });
-            }
-          }
-          if (live.length > 0) setParticipants(live);
-        })
         .subscribe((status) => {
           if (status === "SUBSCRIBED") {
             setTransport("supabase");
-            channel.track({
-              clientId: sessionId,
-              displayName: profile.displayName,
-              isHost: partyRef.current?.hostClientId === profile.clientId,
-            });
           }
         });
 
@@ -354,7 +355,6 @@ export function usePartySync(
       };
     }
 
-    // Local Postgres SSE stream
     const es = new EventSource(
       `/api/parties/${encodeURIComponent(code)}/events`
     );
@@ -373,14 +373,14 @@ export function usePartySync(
         const parsed = JSON.parse(msg.data) as PartyRealtimeEvent;
         handleIncomingEvent(parsed);
       } catch {
-        // Ignore malformed messages.
+        // Ignore malformed events.
       }
     };
 
     return () => {
       es.close();
     };
-  }, [code, fetchSnapshot, handleIncomingEvent, profile.clientId, profile.displayName, sessionId]);
+  }, [code, fetchSnapshot, handleIncomingEvent, sessionId]);
 
   const broadcastToSupabase = useCallback((event: PartyRealtimeEvent) => {
     if (channelRef.current) {
@@ -394,39 +394,43 @@ export function usePartySync(
 
   const sendPlaybackAction = useCallback(
     async (
-      action: "play" | "pause" | "seek",
+      action: "play" | "unready" | "pause" | "seek",
       positionSec: number,
       isPlayingOverride?: boolean
     ) => {
       const currentProfile = profileRef.current;
+      const currentParty = partyRef.current;
       const clampedPos = Math.max(0, Number(positionSec.toFixed(2)));
-      const nextIsPlaying =
-        action === "play"
-          ? true
-          : action === "pause"
-            ? false
-            : (isPlayingOverride ?? localRef.current.isPlaying);
+      const started = Boolean(currentParty?.started);
 
-      // Drive local BeamCube iframe immediately for instant feedback.
-      appliedRemoteRef.current = {
-        isPlaying: nextIsPlaying,
-        targetTime: clampedPos,
-        appliedAtMs: Date.now(),
-        revision: lastRevisionRef.current + 1,
-      };
-      if (action === "seek") {
-        sendBeamCubeCommand(iframeRef.current, {
-          command: "seek",
-          time: clampedPos,
-        });
-      } else if (action === "play") {
-        sendBeamCubeCommand(iframeRef.current, {
-          command: "seek",
-          time: clampedPos,
-        });
-        sendBeamCubeCommand(iframeRef.current, { command: "play" });
-      } else if (action === "pause") {
-        sendBeamCubeCommand(iframeRef.current, { command: "pause" });
+      if (started) {
+        const nextIsPlaying =
+          action === "play"
+            ? true
+            : action === "pause"
+              ? false
+              : (isPlayingOverride ?? localRef.current.isPlaying);
+
+        appliedRemoteRef.current = {
+          isPlaying: nextIsPlaying,
+          targetTime: clampedPos,
+          appliedAtMs: Date.now(),
+          revision: lastRevisionRef.current + 1,
+        };
+        if (action === "seek") {
+          sendBeamCubeCommand(iframeRef.current, {
+            command: "seek",
+            time: clampedPos,
+          });
+        } else if (action === "play") {
+          sendBeamCubeCommand(iframeRef.current, {
+            command: "seek",
+            time: clampedPos,
+          });
+          sendBeamCubeCommand(iframeRef.current, { command: "play" });
+        } else if (action === "pause") {
+          sendBeamCubeCommand(iframeRef.current, { command: "pause" });
+        }
       }
 
       try {
@@ -439,7 +443,12 @@ export function usePartySync(
               action,
               positionSec: clampedPos,
               durationSec: localRef.current.duration,
-              isPlaying: nextIsPlaying,
+              isPlaying:
+                action === "play"
+                  ? true
+                  : action === "pause"
+                    ? false
+                    : (isPlayingOverride ?? localRef.current.isPlaying),
               clientId: sessionIdRef.current || currentProfile.clientId,
               profileClientId: currentProfile.clientId,
               displayName: currentProfile.displayName,
@@ -448,7 +457,15 @@ export function usePartySync(
         );
         if (!res.ok) return;
         const data = await res.json();
+        if (data.participants) {
+          setParticipants(data.participants);
+          broadcastToSupabase({
+            type: "presence",
+            participants: data.participants,
+          });
+        }
         if (data.party) {
+          const justStarted = !started && Boolean(data.party.started);
           lastRevisionRef.current = Math.max(
             lastRevisionRef.current,
             data.party.revision
@@ -456,11 +473,19 @@ export function usePartySync(
           serverOffsetRef.current = Math.round(data.serverNowMs - Date.now());
           setParty(data.party);
           partyRef.current = data.party;
+
+          if (justStarted) {
+            applyRemoteStateToPlayer(data.party, true);
+          }
+
           broadcastToSupabase({
             type: "state",
             party: data.party,
+            participants: data.participants,
             serverNowMs: data.serverNowMs,
-            actorClientId: sessionIdRef.current || currentProfile.clientId,
+            actorClientId: justStarted
+              ? undefined
+              : sessionIdRef.current || currentProfile.clientId,
           });
         }
         if (data.systemMessage) {
@@ -475,10 +500,10 @@ export function usePartySync(
           });
         }
       } catch {
-        // Keep UI responsive even on transient network blip.
+        // Keep UI responsive on transient network hiccup.
       }
     },
-    [broadcastToSupabase, code, iframeRef]
+    [applyRemoteStateToPlayer, broadcastToSupabase, code, iframeRef]
   );
 
   const changeMedia = useCallback(
@@ -500,18 +525,26 @@ export function usePartySync(
           body: JSON.stringify({
             action: "media",
             ...next,
-            isPlaying: false,
             clientId: sessionIdRef.current || currentProfile.clientId,
+            profileClientId: currentProfile.clientId,
             displayName: currentProfile.displayName,
           }),
         }
       );
       if (!res.ok) return;
       const data = await res.json();
+      if (data.participants) {
+        setParticipants(data.participants);
+      }
       if (data.party) {
         lastRevisionRef.current = data.party.revision;
         serverOffsetRef.current = Math.round(data.serverNowMs - Date.now());
-        localRef.current = { isPlaying: false, currentTime: 0, ready: false, duration: 0 };
+        localRef.current = {
+          isPlaying: false,
+          currentTime: 0,
+          ready: false,
+          duration: 0,
+        };
         setPlayerReady(false);
         setLocalIsPlaying(false);
         setLocalTime(0);
@@ -523,6 +556,7 @@ export function usePartySync(
         broadcastToSupabase({
           type: "state",
           party: data.party,
+          participants: data.participants,
           serverNowMs: data.serverNowMs,
           actorClientId: sessionIdRef.current || currentProfile.clientId,
         });
@@ -616,6 +650,26 @@ export function usePartySync(
       }
 
       if (parsed.event === "play") {
+        const currentParty = partyRef.current;
+        if (currentParty && !currentParty.started) {
+          // Hold playback until all participants have pressed Play.
+          appliedRemoteRef.current = {
+            isPlaying: false,
+            targetTime: currentParty.positionSec,
+            appliedAtMs: Date.now(),
+            revision: currentParty.revision,
+          };
+          sendBeamCubeCommand(iframeRef.current, { command: "pause" });
+          sendBeamCubeCommand(iframeRef.current, {
+            command: "seek",
+            time: currentParty.positionSec,
+          });
+          localRef.current.isPlaying = false;
+          setLocalIsPlaying(false);
+          sendPlaybackAction("play", currentParty.positionSec, false);
+          return;
+        }
+
         localRef.current.isPlaying = true;
         setLocalIsPlaying(true);
         if (autoplayTimerRef.current) {
@@ -637,8 +691,14 @@ export function usePartySync(
       if (parsed.event === "pause") {
         localRef.current.isPlaying = false;
         setLocalIsPlaying(false);
+        if (!partyRef.current?.started) return;
         if (
-          !isEchoEvent("pause", parsed.time, appliedRemoteRef.current, Date.now())
+          !isEchoEvent(
+            "pause",
+            parsed.time,
+            appliedRemoteRef.current,
+            Date.now()
+          )
         ) {
           sendPlaybackAction(
             "pause",
@@ -650,8 +710,14 @@ export function usePartySync(
       }
 
       if (parsed.event === "seeked") {
+        if (!partyRef.current?.started) return;
         if (
-          !isEchoEvent("seeked", parsed.time, appliedRemoteRef.current, Date.now())
+          !isEchoEvent(
+            "seeked",
+            parsed.time,
+            appliedRemoteRef.current,
+            Date.now()
+          )
         ) {
           sendPlaybackAction(
             "seek",
@@ -664,14 +730,16 @@ export function usePartySync(
 
       if (parsed.event === "time") {
         const currentParty = partyRef.current;
-        if (!currentParty) return;
+        if (!currentParty || !currentParty.started) {
+          setDriftSec(0);
+          return;
+        }
 
         const nowServer = getServerNowMs();
         const expected = computeExpectedTime(currentParty, nowServer);
         const drift = (parsed.time ?? 0) - expected;
         setDriftSec(Number(drift.toFixed(2)));
 
-        // Auto-correct drift silently if playing and diverged beyond threshold.
         const inSuppression =
           appliedRemoteRef.current !== null &&
           Date.now() - appliedRemoteRef.current.appliedAtMs < 2000;
@@ -694,8 +762,10 @@ export function usePartySync(
           });
         }
 
-        // Persist watch progress every 15 seconds while playing.
-        if (Date.now() - lastProgressSavedRef.current > 15_000 && profileRef.current.clientId) {
+        if (
+          Date.now() - lastProgressSavedRef.current > 15_000 &&
+          profileRef.current.clientId
+        ) {
           lastProgressSavedRef.current = Date.now();
           fetch("/api/progress", {
             method: "POST",
@@ -721,6 +791,19 @@ export function usePartySync(
     return () => window.removeEventListener("message", onMessage);
   }, [applyRemoteStateToPlayer, getServerNowMs, iframeRef, sendPlaybackAction]);
 
+  const readyGate = useMemo(
+    () => evaluateReadyGate(participants),
+    [participants]
+  );
+
+  const amIReady = useMemo(
+    () =>
+      participants.some(
+        (p) => p.clientId === sessionId && Boolean(p.readyToPlay)
+      ),
+    [participants, sessionId]
+  );
+
   return {
     party,
     participants,
@@ -737,6 +820,8 @@ export function usePartySync(
     driftSec,
     mutedForAutoplay,
     playerError,
+    readyGate,
+    amIReady,
     sendPlaybackAction,
     changeMedia,
     sendChatMessage,

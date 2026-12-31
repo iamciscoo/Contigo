@@ -10,6 +10,7 @@ import {
   computeExpectedTime,
   computeServerOffsetMs,
   computeSyncCommands,
+  evaluateReadyGate,
   formatClock,
   isEchoEvent,
   shouldAcceptRevision,
@@ -23,13 +24,13 @@ describe("BeamCube protocol", () => {
       autoplay: true,
       startSec: 91.8,
       sub: "en",
-      color: "#2bf0e3",
+      color: "#95ff50",
       next: false,
       episodes: false,
     });
     assert.equal(
       movieUrl,
-      "https://embed.beamcube.top/embed/movie/550?autoplay=1&start=91&sub=en&color=2bf0e3&next=0&episodes=0"
+      "https://embed.beamcube.top/embed/movie/550?autoplay=1&start=91&sub=en&color=95ff50&next=0&episodes=0"
     );
 
     const tvUrl = buildBeamCubeEmbedUrl({
@@ -41,7 +42,7 @@ describe("BeamCube protocol", () => {
     });
     assert.equal(
       tvUrl,
-      "https://embed.beamcube.top/embed/tv/1396/2/5?color=2bf0e3&next=0"
+      "https://embed.beamcube.top/embed/tv/1396/2/5?color=95ff50&next=0"
     );
     assert.equal(
       buildBeamCubeJsonUrl("tv", 1396, 2, 5),
@@ -81,9 +82,50 @@ describe("BeamCube protocol", () => {
   });
 });
 
-describe("Watch Party sync engine", () => {
-  it("projects playback time forward while playing and holds steady when paused", () => {
+describe("Watch Party ready-check and sync engine", () => {
+  it("requires all participants to press Play before starting together", () => {
+    const waiting = evaluateReadyGate([
+      { displayName: "Alex", readyToPlay: true },
+      { displayName: "Maya", readyToPlay: false },
+    ]);
+    assert.equal(waiting.total, 2);
+    assert.equal(waiting.readyCount, 1);
+    assert.equal(waiting.allReady, false);
+    assert.deepEqual(waiting.waitingNames, ["Maya"]);
+
+    const allIn = evaluateReadyGate([
+      { displayName: "Alex", readyToPlay: true },
+      { displayName: "Maya", readyToPlay: true },
+    ]);
+    assert.equal(allIn.allReady, true);
+    assert.deepEqual(allIn.waitingNames, []);
+  });
+
+  it("holds playback paused when started is false even if local player tries to play", () => {
+    const unstarted = {
+      started: false,
+      isPlaying: false,
+      positionSec: 0,
+      stateUpdatedAt: 10_000,
+      revision: 1,
+    };
+    assert.equal(computeExpectedTime(unstarted, 25_000), 0);
+
+    const hold = computeSyncCommands(
+      { isPlaying: true, currentTime: 3.2, ready: true },
+      unstarted,
+      15_000,
+      { forceSeek: true }
+    );
+    assert.deepEqual(hold.commands, [
+      { command: "seek", time: 0 },
+      { command: "pause" },
+    ]);
+  });
+
+  it("projects playback time forward once started and holds steady when paused", () => {
     const playing = {
+      started: true,
       isPlaying: true,
       positionSec: 100,
       stateUpdatedAt: 10_000,
@@ -97,13 +139,13 @@ describe("Watch Party sync engine", () => {
 
   it("emits seek + play/pause only when drift or playback state diverges", () => {
     const remote = {
+      started: true,
       isPlaying: true,
       positionSec: 200,
       stateUpdatedAt: 1000,
       revision: 5,
     };
 
-    // Within 1.5s drift and already playing -> no commands needed.
     const inSync = computeSyncCommands(
       { isPlaying: true, currentTime: 202.2, ready: true },
       remote,
@@ -111,7 +153,6 @@ describe("Watch Party sync engine", () => {
     );
     assert.deepEqual(inSync.commands, []);
 
-    // Drifted by 6 seconds and paused locally -> seek then play.
     const behind = computeSyncCommands(
       { isPlaying: false, currentTime: 197, ready: true },
       remote,
@@ -122,7 +163,6 @@ describe("Watch Party sync engine", () => {
       { command: "play" },
     ]);
 
-    // Remote paused -> force seek and pause.
     const remotePaused = { ...remote, isPlaying: false, positionSec: 215 };
     const stop = computeSyncCommands(
       { isPlaying: true, currentTime: 215.1, ready: true },

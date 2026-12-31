@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { checkBeamCubeAvailability } from "@/lib/beamcube";
 import {
+  getActiveParticipants,
   getPool,
   isDatabaseConfigured,
   mapMessageRow,
@@ -8,9 +9,9 @@ import {
   normalizeRoomCode,
   notifyPartyEvent,
 } from "@/lib/db";
-import { formatClock } from "@/lib/sync";
+import { evaluateReadyGate, formatClock } from "@/lib/sync";
 import { getMediaDetails, isTmdbConfigured } from "@/lib/tmdb";
-import type { MediaType, PartyMessage } from "@/lib/types";
+import type { MediaType, PartyMessage, PartyParticipant } from "@/lib/types";
 
 export async function POST(
   request: Request,
@@ -37,20 +38,36 @@ export async function POST(
   }
 
   const action = String(body.action ?? "");
-  if (!["play", "pause", "seek", "media"].includes(action)) {
+  if (!["play", "unready", "pause", "seek", "media"].includes(action)) {
     return NextResponse.json({ error: "Unsupported action" }, { status: 400 });
   }
 
   const clientId = String(body.clientId ?? "").trim().slice(0, 80);
-  const progressClientId = String(body.profileClientId ?? clientId).trim().slice(0, 80);
+  const progressClientId = String(body.profileClientId ?? clientId)
+    .trim()
+    .slice(0, 80);
   const displayName =
     String(body.displayName ?? "Viewer").trim().slice(0, 32) || "Viewer";
   const serverNowMs = Date.now();
   const pool = getPool();
 
   try {
-    let updatedRow: Record<string, unknown> | undefined;
+    const existingRes = await pool.query(
+      "SELECT * FROM public.parties WHERE code = $1",
+      [code]
+    );
+    if (existingRes.rowCount === 0) {
+      return NextResponse.json(
+        { error: "Watch party not found" },
+        { status: 404 }
+      );
+    }
+
+    const currentParty = mapPartyRow(existingRes.rows[0]);
+    let party = currentParty;
+    let participants: PartyParticipant[] | undefined;
     let systemNote = "";
+    let broadcastActorId: string | undefined = clientId;
 
     if (action === "media") {
       const mediaType: MediaType = body.mediaType === "tv" ? "tv" : "movie";
@@ -62,14 +79,15 @@ export async function POST(
         typeof body.posterPath === "string" ? body.posterPath : null;
       let backdropPath =
         typeof body.backdropPath === "string" ? body.backdropPath : null;
-      const isPlaying = Boolean(body.isPlaying);
 
       if (!Number.isInteger(tmdbId) || tmdbId <= 0) {
         return NextResponse.json({ error: "Invalid tmdbId" }, { status: 400 });
       }
 
       if (!title && isTmdbConfigured()) {
-        const details = await getMediaDetails(mediaType, tmdbId).catch(() => null);
+        const details = await getMediaDetails(mediaType, tmdbId).catch(
+          () => null
+        );
         if (details) {
           title = details.title;
           posterPath = posterPath ?? details.posterPath;
@@ -77,8 +95,14 @@ export async function POST(
         }
       }
       if (!title) {
-        const bc = await checkBeamCubeAvailability(mediaType, tmdbId, season, episode);
-        title = bc.title ?? `${mediaType === "tv" ? "Series" : "Movie"} #${tmdbId}`;
+        const bc = await checkBeamCubeAvailability(
+          mediaType,
+          tmdbId,
+          season,
+          episode
+        );
+        title =
+          bc.title ?? `${mediaType === "tv" ? "Series" : "Movie"} #${tmdbId}`;
       }
 
       const res = await pool.query(
@@ -90,12 +114,13 @@ export async function POST(
              backdrop_path = $6,
              season = $7,
              episode = $8,
-             is_playing = $9,
+             started = false,
+             is_playing = false,
              position_sec = 0,
              duration_sec = 0,
-             state_updated_at = $10,
+             state_updated_at = $9,
              revision = revision + 1,
-             updated_by = $11
+             updated_by = $10
          WHERE code = $1
          RETURNING *`,
         [
@@ -107,25 +132,93 @@ export async function POST(
           backdropPath,
           season,
           episode,
-          isPlaying,
           serverNowMs,
           displayName,
         ]
       );
-      updatedRow = res.rows[0];
+      await pool.query(
+        "UPDATE public.party_participants SET ready_to_play = false WHERE party_code = $1",
+        [code]
+      );
+      party = mapPartyRow(res.rows[0]);
+      participants = await getActiveParticipants(code);
       systemNote =
         mediaType === "tv"
-          ? `switched to ${title} · S${String(season).padStart(2, "0")}E${String(episode).padStart(2, "0")}`
-          : `switched to ${title}`;
+          ? `switched to ${title} (S${String(season).padStart(2, "0")}E${String(episode).padStart(2, "0")}). Press Play together to begin.`
+          : `switched to ${title}. Press Play together to begin.`;
+    } else if (!currentParty.started && action === "play") {
+      // Ready-check start gate: everyone in the room presses Play before playback starts.
+      if (clientId) {
+        const isHost = currentParty.hostClientId === clientId;
+        await pool.query(
+          `INSERT INTO public.party_participants (party_code, client_id, display_name, is_host, ready_to_play, last_seen_at)
+           VALUES ($1, $2, $3, $4, true, now())
+           ON CONFLICT (party_code, client_id)
+           DO UPDATE SET display_name = excluded.display_name, ready_to_play = true, last_seen_at = now()`,
+          [code, clientId, displayName, isHost]
+        );
+      }
+
+      participants = await getActiveParticipants(code);
+      const gate = evaluateReadyGate(participants);
+
+      if (gate.allReady) {
+        const res = await pool.query(
+          `UPDATE public.parties
+           SET started = true,
+               is_playing = true,
+               state_updated_at = $2,
+               revision = revision + 1,
+               updated_by = $3
+           WHERE code = $1
+           RETURNING *`,
+          [code, serverNowMs, displayName]
+        );
+        party = mapPartyRow(res.rows[0]);
+        broadcastActorId = undefined; // Trigger synchronized start on EVERY client including the final clicker.
+        systemNote =
+          gate.total > 1
+            ? `pressed Play (${gate.readyCount}/${gate.total}). Starting together!`
+            : "started playback";
+      } else {
+        const res = await pool.query(
+          `UPDATE public.parties
+           SET revision = revision + 1,
+               updated_by = $2
+           WHERE code = $1
+           RETURNING *`,
+          [code, displayName]
+        );
+        party = mapPartyRow(res.rows[0]);
+        systemNote = `is ready to play (${gate.readyCount}/${gate.total})`;
+      }
+    } else if (!currentParty.started && action === "unready") {
+      if (clientId) {
+        await pool.query(
+          `UPDATE public.party_participants
+           SET ready_to_play = false, last_seen_at = now()
+           WHERE party_code = $1 AND client_id = $2`,
+          [code, clientId]
+        );
+      }
+      participants = await getActiveParticipants(code);
+      await notifyPartyEvent(code, { type: "presence", participants });
+      return NextResponse.json({
+        party: currentParty,
+        participants,
+        systemMessage: null,
+        serverNowMs,
+      });
     } else {
+      // Once started: pause pauses immediately; resume continues immediately; seek jumps everyone.
       const positionSec = Math.max(0, Number(body.positionSec ?? 0) || 0);
       const durationSec = Math.max(0, Number(body.durationSec ?? 0) || 0);
       const nextIsPlaying =
         action === "play"
-          ? true
+          ? currentParty.started
           : action === "pause"
             ? false
-            : Boolean(body.isPlaying);
+            : Boolean(body.isPlaying) && currentParty.started;
 
       const res = await pool.query(
         `UPDATE public.parties
@@ -139,7 +232,8 @@ export async function POST(
          RETURNING *`,
         [code, nextIsPlaying, positionSec, durationSec, serverNowMs, displayName]
       );
-      updatedRow = res.rows[0];
+      party = mapPartyRow(res.rows[0]);
+
       if (action === "play") {
         systemNote = `resumed at ${formatClock(positionSec)}`;
       } else if (action === "pause") {
@@ -148,15 +242,6 @@ export async function POST(
         systemNote = `jumped to ${formatClock(positionSec)}`;
       }
     }
-
-    if (!updatedRow) {
-      return NextResponse.json(
-        { error: "Watch party not found" },
-        { status: 404 }
-      );
-    }
-
-    const party = mapPartyRow(updatedRow);
 
     let systemMessage: PartyMessage | null = null;
     if (systemNote) {
@@ -169,7 +254,7 @@ export async function POST(
       systemMessage = mapMessageRow(msgRes.rows[0]);
     }
 
-    if (progressClientId && party.positionSec >= 0) {
+    if (progressClientId && party.started && party.positionSec >= 0) {
       await pool.query(
         `INSERT INTO public.watch_progress (
            client_id, media_type, tmdb_id, title, backdrop_path, poster_path,
@@ -203,9 +288,13 @@ export async function POST(
     await notifyPartyEvent(code, {
       type: "state",
       party,
+      participants,
       serverNowMs,
-      actorClientId: clientId,
+      actorClientId: broadcastActorId,
     });
+    if (participants) {
+      await notifyPartyEvent(code, { type: "presence", participants });
+    }
     if (systemMessage) {
       await notifyPartyEvent(code, {
         type: "message",
@@ -213,12 +302,19 @@ export async function POST(
       });
     }
 
-    return NextResponse.json({ party, systemMessage, serverNowMs });
+    return NextResponse.json({
+      party,
+      participants,
+      systemMessage,
+      serverNowMs,
+    });
   } catch (error) {
     return NextResponse.json(
       {
         error:
-          error instanceof Error ? error.message : "Failed to update party state",
+          error instanceof Error
+            ? error.message
+            : "Failed to update party state",
       },
       { status: 500 }
     );

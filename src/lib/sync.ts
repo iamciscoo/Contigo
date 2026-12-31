@@ -1,6 +1,7 @@
-import type { BeamCubeCommand } from "./types";
+import type { BeamCubeCommand, PartyParticipant } from "./types";
 
 export interface PlaybackSnapshot {
+  started: boolean;
   isPlaying: boolean;
   positionSec: number;
   stateUpdatedAt: number;
@@ -20,8 +21,32 @@ export interface AppliedRemoteAction {
   revision: number;
 }
 
+export interface ReadyGateStatus {
+  total: number;
+  readyCount: number;
+  allReady: boolean;
+  waitingNames: string[];
+}
+
 export const DEFAULT_DRIFT_THRESHOLD_SEC = 1.5;
 export const ECHO_SUPPRESSION_MS = 1800;
+
+export function evaluateReadyGate(
+  participants: Pick<PartyParticipant, "displayName" | "readyToPlay">[]
+): ReadyGateStatus {
+  const total = participants.length;
+  const readyCount = participants.filter((p) => p.readyToPlay).length;
+  const waitingNames = participants
+    .filter((p) => !p.readyToPlay)
+    .map((p) => p.displayName);
+
+  return {
+    total,
+    readyCount,
+    allReady: total > 0 && readyCount === total,
+    waitingNames,
+  };
+}
 
 export function computeServerOffsetMs(
   clientSendMs: number,
@@ -36,7 +61,7 @@ export function computeExpectedTime(
   state: PlaybackSnapshot,
   serverNowMs: number
 ): number {
-  if (!state.isPlaying) {
+  if (!state.started || !state.isPlaying) {
     return Math.max(0, state.positionSec);
   }
   const elapsedSec = Math.max(0, (serverNowMs - state.stateUpdatedAt) / 1000);
@@ -60,10 +85,10 @@ export function computeSyncCommands(
   const driftSec = local.currentTime - expectedTime;
   const threshold = options?.driftThresholdSec ?? DEFAULT_DRIFT_THRESHOLD_SEC;
   const commands: BeamCubeCommand[] = [];
+  const shouldPlay = remote.started && remote.isPlaying;
 
   if (!local.ready) {
-    // Allow remote play to wake the BeamCube poster before ready fires.
-    if (remote.isPlaying && !local.isPlaying) {
+    if (shouldPlay && !local.isPlaying) {
       commands.push({ command: "play" });
     }
     return { expectedTime, driftSec, commands };
@@ -79,9 +104,9 @@ export function computeSyncCommands(
     });
   }
 
-  if (remote.isPlaying && !local.isPlaying) {
+  if (shouldPlay && !local.isPlaying) {
     commands.push({ command: "play" });
-  } else if (!remote.isPlaying && local.isPlaying) {
+  } else if (!shouldPlay && local.isPlaying) {
     commands.push({ command: "pause" });
   }
 
