@@ -309,8 +309,8 @@ export function AppShell({
 
       {/* Main Content sits cleanly at z-10 above the luminous ambient layer */}
       <main
-        className={`relative z-10 pb-24 lg:pb-14 ${
-          fullBleedTop ? "" : "pt-24 sm:pt-28"
+        className={`relative z-10 pb-24 lg:pb-12 ${
+          fullBleedTop ? "" : "pt-20 sm:pt-[84px]"
         }`}
       >
         {children}

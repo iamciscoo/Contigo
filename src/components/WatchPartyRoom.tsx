@@ -80,6 +80,11 @@ export function WatchPartyRoom({
   const [manualType, setManualType] = useState<MediaType>("movie");
   const [actionBusy, setActionBusy] = useState(false);
 
+  // Always land cleanly at the top of the theater room on navigation.
+  useEffect(() => {
+    window.scrollTo({ top: 0, behavior: "instant" });
+  }, [code]);
+
   const mediaKey = party
     ? `${party.mediaType}:${party.tmdbId}:${party.season}:${party.episode}`
     : "";
@@ -235,59 +240,56 @@ export function WatchPartyRoom({
 
   return (
     <AppShell showBack ambientBackdropPath={party.backdropPath}>
-      <div className="mx-auto max-w-[1520px] space-y-5 px-4 sm:px-6 lg:px-12">
-        {/* Room Header */}
-        <div className="glass-panel flex flex-wrap items-center justify-between gap-3 rounded-3xl px-5 py-3.5">
-          <div className="min-w-0">
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="rounded-full bg-[#95ff50]/15 px-3 py-0.5 font-mono text-xs font-bold tracking-wider text-[#95ff50]">
-                ROOM {party.code}
-              </span>
-              <span
-                className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${
-                  !party.started
-                    ? "bg-[#95ff50]/12 text-[#c9ffab]"
-                    : inSync
-                      ? "bg-white/10 text-[#95ff50]"
-                      : "bg-amber-500/20 text-amber-200"
-                }`}
-              >
-                <span
-                  className={`h-1.5 w-1.5 rounded-full ${
-                    !party.started || inSync ? "bg-[#95ff50]" : "bg-amber-400"
-                  }`}
-                />
-                {!party.started
-                  ? `Ready Check ${readyGate.readyCount}/${Math.max(1, readyGate.total)}`
-                  : inSync
-                    ? "In Sync"
-                    : `Drift ${driftSec > 0 ? "+" : ""}${driftSec.toFixed(1)}s`}
-              </span>
-              <span className="rounded-full bg-white/[0.06] px-2.5 py-0.5 text-[11px] text-white/60">
-                {transport === "supabase"
-                  ? "Supabase Realtime"
-                  : transport === "sse"
-                    ? "Local Postgres SSE"
-                    : "Connecting..."}
-              </span>
-            </div>
-
-            <h1 className="mt-1.5 truncate text-lg font-bold tracking-tight text-white sm:text-xl">
+      <div className="mx-auto max-w-[1520px] space-y-3.5 px-4 sm:px-6 lg:px-12">
+        {/* Compact Single-Row Room Header */}
+        <div className="glass-panel flex flex-wrap items-center justify-between gap-3 rounded-2xl px-4 py-2.5">
+          <div className="flex min-w-0 flex-wrap items-center gap-2.5">
+            <h1 className="truncate text-base font-bold tracking-tight text-white sm:text-lg">
               {party.title}
               {party.mediaType === "tv" && (
-                <span className="ml-2 font-mono text-sm font-semibold text-[#95ff50]">
+                <span className="ml-2 font-mono text-xs font-semibold text-[#95ff50]">
                   S{String(party.season).padStart(2, "0")}E
                   {String(party.episode).padStart(2, "0")}
                 </span>
               )}
             </h1>
+            <span className="rounded-full bg-[#95ff50]/15 px-2.5 py-0.5 font-mono text-[11px] font-bold tracking-wider text-[#95ff50]">
+              ROOM {party.code}
+            </span>
+            <span
+              className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${
+                !party.started
+                  ? "bg-[#95ff50]/12 text-[#c9ffab]"
+                  : inSync
+                    ? "bg-white/10 text-[#95ff50]"
+                    : "bg-amber-500/20 text-amber-200"
+              }`}
+            >
+              <span
+                className={`h-1.5 w-1.5 rounded-full ${
+                  !party.started || inSync ? "bg-[#95ff50]" : "bg-amber-400"
+                }`}
+              />
+              {!party.started
+                ? `Ready Check ${readyGate.readyCount}/${Math.max(1, readyGate.total)}`
+                : inSync
+                  ? "In Sync"
+                  : `Drift ${driftSec > 0 ? "+" : ""}${driftSec.toFixed(1)}s`}
+            </span>
+            <span className="hidden rounded-full bg-white/[0.06] px-2.5 py-0.5 text-[11px] text-white/60 sm:inline-block">
+              {transport === "supabase"
+                ? "Supabase Realtime"
+                : transport === "sse"
+                  ? "Local Postgres SSE"
+                  : "Connecting..."}
+            </span>
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
               onClick={() => setSwitchOpen((v) => !v)}
-              className="btn-tactile inline-flex h-10 items-center gap-1.5 rounded-full border border-white/15 bg-white/[0.07] px-4 text-xs font-semibold text-white hover:bg-white/14"
+              className="btn-tactile inline-flex h-9 items-center gap-1.5 rounded-full border border-white/15 bg-white/[0.07] px-3.5 text-xs font-semibold text-white hover:bg-white/14"
             >
               <MagnifyingGlass size={14} weight="bold" />
               <span>Change Title</span>
@@ -296,7 +298,7 @@ export function WatchPartyRoom({
             <button
               type="button"
               onClick={copyInviteLink}
-              className="btn-tactile inline-flex h-10 items-center gap-1.5 rounded-full bg-white px-5 text-xs font-bold text-[#07070b] hover:bg-white/90"
+              className="btn-tactile inline-flex h-9 items-center gap-1.5 rounded-full bg-white px-4 text-xs font-bold text-[#07070b] hover:bg-white/90"
             >
               {copied ? <Check size={14} weight="bold" /> : <Copy size={14} />}
               <span>{copied ? "Link Copied" : "Copy Invite Link"}</span>
@@ -407,16 +409,16 @@ export function WatchPartyRoom({
         )}
 
         {/* Main Cinema Stage + Live Party Chat */}
-        <div className="grid grid-cols-1 gap-5 xl:grid-cols-[1fr_340px]">
-          <div className="space-y-4">
-            {/* BeamCube Embedded Player */}
-            <div className="relative overflow-hidden rounded-3xl border border-white/10 bg-black shadow-2xl shadow-black/70">
+        <div className="grid grid-cols-1 gap-4 xl:grid-cols-[1fr_340px]">
+          <div className="space-y-3.5">
+            {/* BeamCube Embedded Player sized to keep controls cleanly above the fold */}
+            <div className="relative overflow-hidden rounded-3xl border border-white/12 bg-black shadow-2xl shadow-black/60">
               <iframe
                 key={mediaKey}
                 ref={iframeRef}
                 src={embedUrl}
                 title={party.title}
-                className="aspect-video w-full border-0"
+                className="aspect-video w-full border-0 xl:h-[min(57dvh,540px)] xl:aspect-auto"
                 allow="autoplay; fullscreen; picture-in-picture; encrypted-media"
                 allowFullScreen
               />

@@ -27,10 +27,14 @@ export function PartyChatPanel({
 }: PartyChatPanelProps) {
   const [draft, setDraft] = useState("");
   const [sending, setSending] = useState(false);
-  const bottomRef = useRef<HTMLDivElement>(null);
+  const scrollAreaRef = useRef<HTMLDivElement>(null);
 
+  // Scroll ONLY the internal chat feed (never scrollIntoView, which hijacks window.scrollY on page load).
   useEffect(() => {
-    bottomRef.current?.scrollIntoView({ behavior: "smooth" });
+    const el = scrollAreaRef.current;
+    if (el) {
+      el.scrollTop = el.scrollHeight;
+    }
   }, [messages.length]);
 
   async function handleSubmit(e: FormEvent) {
@@ -47,7 +51,7 @@ export function PartyChatPanel({
   }
 
   return (
-    <aside className="glass-panel flex h-[500px] flex-col overflow-hidden rounded-3xl xl:sticky xl:top-24 xl:h-[calc(100dvh-190px)] xl:min-h-[480px]">
+    <aside className="glass-panel flex h-[480px] flex-col overflow-hidden rounded-3xl xl:sticky xl:top-[84px] xl:h-[calc(100dvh-164px)] xl:min-h-[440px]">
       <div className="border-b border-white/[0.08] p-4">
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2">
@@ -97,7 +101,10 @@ export function PartyChatPanel({
         </div>
       </div>
 
-      <div className="flex-1 space-y-2.5 overflow-y-auto p-4">
+      <div
+        ref={scrollAreaRef}
+        className="flex-1 space-y-2.5 overflow-y-auto p-4"
+      >
         {messages.length === 0 ? (
           <p className="py-8 text-center text-xs text-white/45">
             Play, pause, seek, or say hello. Sync events and chat appear here.
@@ -140,7 +147,6 @@ export function PartyChatPanel({
             );
           })
         )}
-        <div ref={bottomRef} />
       </div>
 
       <form
