@@ -30,7 +30,7 @@ export default function RootLayout({
       lang="en"
       className={`${jakarta.variable} ${jetbrains.variable} dark`}
     >
-      <body className="font-sans antialiased bg-[#07060d] text-[#f4f4f8] selection:bg-[#95ff50]/30 selection:text-white">
+      <body className="font-sans antialiased bg-[#0b0912] text-[#f6f6fa] selection:bg-[#95ff50]/30 selection:text-white">
         {children}
       </body>
     </html>

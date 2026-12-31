@@ -7,6 +7,7 @@ import {
   useEffect,
   useRef,
   useState,
+  type CSSProperties,
   type FormEvent,
   type ReactNode,
 } from "react";
@@ -33,7 +34,7 @@ interface AppShellProps {
 
 const DESKTOP_TABS = [
   { href: "/", label: "Home" },
-  { href: "/explore?type=movie", label: "Movies", matchPath: "/explore" },
+  { href: "/explore?type=movie", label: "Movies" },
   { href: "/explore?type=tv", label: "Shows" },
   { href: "/party", label: "Watch Party", matchPrefix: true },
   { href: "/favorites", label: "My List" },
@@ -45,6 +46,20 @@ const MOBILE_DOCK = [
   { href: "/party", label: "Party", icon: UsersThree, matchPrefix: true },
   { href: "/favorites", label: "My List", icon: Heart },
   { href: "/settings", label: "Settings", icon: GearSix },
+];
+
+// Deterministic projector-beam dust motes (avoids hydration mismatch).
+const AMBIENT_MOTES = [
+  { left: "8%", top: "18%", size: 3, dur: "16s", delay: "0s", dx: "16px", dy: "-24px" },
+  { left: "19%", top: "44%", size: 4, dur: "21s", delay: "-4s", dx: "-14px", dy: "-18px" },
+  { left: "31%", top: "28%", size: 2, dur: "15s", delay: "-7s", dx: "18px", dy: "16px" },
+  { left: "44%", top: "62%", size: 3, dur: "19s", delay: "-2s", dx: "-12px", dy: "-26px" },
+  { left: "58%", top: "22%", size: 4, dur: "23s", delay: "-9s", dx: "12px", dy: "20px" },
+  { left: "71%", top: "49%", size: 3, dur: "17s", delay: "-5s", dx: "-18px", dy: "-20px" },
+  { left: "83%", top: "30%", size: 2, dur: "20s", delay: "-11s", dx: "10px", dy: "-16px" },
+  { left: "92%", top: "66%", size: 3, dur: "18s", delay: "-3s", dx: "-16px", dy: "14px" },
+  { left: "24%", top: "78%", size: 2, dur: "22s", delay: "-6s", dx: "14px", dy: "-20px" },
+  { left: "65%", top: "82%", size: 3, dur: "16s", delay: "-8s", dx: "-10px", dy: "-24px" },
 ];
 
 export function AppShell({
@@ -122,13 +137,13 @@ export function AppShell({
     .toUpperCase();
 
   return (
-    <div className="relative min-h-[100dvh] bg-[#07060d] text-[#f4f4f8]">
-      {/* CineJoy-style dynamic ambient bleed: rich blurred backdrop bathing the full page */}
+    <div className="relative min-h-[100dvh] text-[#f6f6fa]">
+      {/* Luminous CineJoy-style ambient backdrop bleed (z-0 behind z-10 content, never hidden behind an opaque wrapper!) */}
       <div
         aria-hidden="true"
-        className="pointer-events-none fixed inset-0 -z-10 overflow-hidden bg-[#07060d]"
+        className="pointer-events-none fixed inset-0 z-0 overflow-hidden bg-[#120e1c]"
       >
-        <div className="absolute inset-0 bg-[radial-gradient(ellipse_75%_55%_at_18%_8%,rgba(22,86,44,0.34),transparent_65%),radial-gradient(ellipse_70%_55%_at_84%_12%,rgba(74,56,128,0.36),transparent_65%),radial-gradient(ellipse_80%_50%_at_50%_100%,rgba(29,23,40,0.65),transparent_70%)]" />
+        <div className="absolute inset-0 bg-[radial-gradient(ellipse_80%_60%_at_18%_10%,rgba(44,116,86,0.45),transparent_68%),radial-gradient(ellipse_75%_60%_at_84%_14%,rgba(116,74,158,0.48),transparent_68%),radial-gradient(ellipse_90%_55%_at_50%_95%,rgba(84,58,42,0.38),transparent_72%)]" />
         {ambientUrl && (
           <Image
             key={ambientUrl}
@@ -136,10 +151,33 @@ export function AppShell({
             alt=""
             fill
             sizes="100vw"
-            className="scale-[1.28] object-cover opacity-55 blur-[76px] saturate-150 transition-opacity duration-500"
+            className="scale-[1.24] object-cover opacity-75 blur-[64px] brightness-[0.84] saturate-[1.35] transition-opacity duration-700"
           />
         )}
-        <div className="absolute inset-0 bg-gradient-to-b from-[#07060d]/35 via-[#0a0812]/55 to-[#08060f]/75" />
+        {/* Soft translucent cinema veil keeps text legible while letting warm/rich artwork hues glow through */}
+        <div className="absolute inset-0 bg-gradient-to-b from-black/20 via-black/32 to-black/52" />
+
+        {/* Subtle drifting projector dust motes */}
+        <div className="absolute inset-0 overflow-hidden">
+          {AMBIENT_MOTES.map((mote, i) => (
+            <span
+              key={i}
+              style={
+                {
+                  left: mote.left,
+                  top: mote.top,
+                  width: `${mote.size}px`,
+                  height: `${mote.size}px`,
+                  "--mote-dur": mote.dur,
+                  "--mote-delay": mote.delay,
+                  "--mote-dx": mote.dx,
+                  "--mote-dy": mote.dy,
+                } as CSSProperties
+              }
+              className="cinema-mote absolute rounded-full bg-white/75 shadow-[0_0_8px_rgba(255,255,255,0.65)]"
+            />
+          ))}
+        </div>
       </div>
 
       {/* Fixed Top Navigation */}
@@ -164,7 +202,6 @@ export function AppShell({
             </Link>
           </div>
 
-          {/* Desktop floating glassmorphic navigation pill */}
           <div className="hidden items-center gap-2.5 lg:flex">
             <nav
               aria-label="Primary navigation"
@@ -179,7 +216,7 @@ export function AppShell({
                     className={`btn-tactile rounded-full px-4 py-1.5 text-sm font-medium ${
                       active
                         ? "bg-white font-semibold text-[#07070b] shadow-sm"
-                        : "text-white/75 hover:bg-white/10 hover:text-white"
+                        : "text-white/80 hover:bg-white/12 hover:text-white"
                     }`}
                   >
                     {tab.label}
@@ -187,7 +224,7 @@ export function AppShell({
                 );
               })}
 
-              <span className="mx-1 h-4 w-px bg-white/15" aria-hidden="true" />
+              <span className="mx-1 h-4 w-px bg-white/18" aria-hidden="true" />
 
               <button
                 type="button"
@@ -196,7 +233,7 @@ export function AppShell({
                 className={`btn-tactile inline-flex h-8 w-8 items-center justify-center rounded-full ${
                   searchOpen
                     ? "bg-white text-[#07070b]"
-                    : "text-white/80 hover:bg-white/10 hover:text-white"
+                    : "text-white/85 hover:bg-white/12 hover:text-white"
                 }`}
               >
                 <MagnifyingGlass size={16} weight="bold" />
@@ -208,7 +245,7 @@ export function AppShell({
                 className={`btn-tactile inline-flex h-8 w-8 items-center justify-center rounded-full ${
                   pathname === "/settings"
                     ? "bg-white text-[#07070b]"
-                    : "text-white/80 hover:bg-white/10 hover:text-white"
+                    : "text-white/85 hover:bg-white/12 hover:text-white"
                 }`}
               >
                 <GearSix size={16} weight="bold" />
@@ -218,7 +255,7 @@ export function AppShell({
             <Link
               href="/settings"
               title={profile?.displayName ?? "Profile"}
-              className="glass-pill btn-tactile flex h-11 items-center gap-2 rounded-full pl-1.5 pr-3.5 text-xs font-semibold text-white hover:bg-white/12"
+              className="glass-pill btn-tactile flex h-11 items-center gap-2 rounded-full pl-1.5 pr-3.5 text-xs font-semibold text-white hover:bg-white/15"
             >
               <span className="flex h-8 w-8 items-center justify-center rounded-full bg-[#95ff50] text-[11px] font-extrabold text-[#071104]">
                 {initials}
@@ -229,7 +266,6 @@ export function AppShell({
             </Link>
           </div>
 
-          {/* Mobile top-right search trigger */}
           <div className="flex items-center gap-2 lg:hidden">
             <button
               type="button"
@@ -242,17 +278,13 @@ export function AppShell({
           </div>
         </div>
 
-        {/* Origin-aware floating glass search bar */}
         {searchOpen && (
           <div className="mx-auto mt-3 flex max-w-[1520px] justify-end">
             <form
               onSubmit={handleSearch}
               className="popover-enter glass-pill flex w-full max-w-md origin-top-right items-center gap-2 rounded-full px-4 py-2"
             >
-              <MagnifyingGlass
-                size={17}
-                className="shrink-0 text-white/60"
-              />
+              <MagnifyingGlass size={17} className="shrink-0 text-white/65" />
               <input
                 ref={searchInputRef}
                 type="search"
@@ -260,13 +292,13 @@ export function AppShell({
                 onChange={(e) => setQuery(e.target.value)}
                 placeholder="Search movies, series, or actors..."
                 aria-label="Search movies and series"
-                className="h-8 flex-1 bg-transparent text-sm text-white placeholder:text-white/45 focus:outline-none"
+                className="h-8 flex-1 bg-transparent text-sm text-white placeholder:text-white/50 focus:outline-none"
               />
               <button
                 type="button"
                 aria-label="Close search"
                 onClick={() => setSearchOpen(false)}
-                className="btn-tactile rounded-full p-1 text-white/60 hover:bg-white/10 hover:text-white"
+                className="btn-tactile rounded-full p-1 text-white/65 hover:bg-white/12 hover:text-white"
               >
                 <X size={15} />
               </button>
@@ -275,9 +307,11 @@ export function AppShell({
         )}
       </header>
 
-      {/* Main Content */}
+      {/* Main Content sits cleanly at z-10 above the luminous ambient layer */}
       <main
-        className={`pb-24 lg:pb-14 ${fullBleedTop ? "" : "pt-24 sm:pt-28"}`}
+        className={`relative z-10 pb-24 lg:pb-14 ${
+          fullBleedTop ? "" : "pt-24 sm:pt-28"
+        }`}
       >
         {children}
       </main>
@@ -304,7 +338,7 @@ export function AppShell({
                 className={`btn-tactile flex h-11 w-11 items-center justify-center rounded-full ${
                   active
                     ? "bg-white text-[#07070b]"
-                    : "text-white/70 hover:text-white"
+                    : "text-white/75 hover:text-white"
                 }`}
               >
                 <Icon size={20} weight={active ? "fill" : "regular"} />

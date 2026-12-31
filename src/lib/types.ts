@@ -19,6 +19,12 @@ export interface GenreItem {
   backdropPath?: string | null;
 }
 
+export interface ProviderItem {
+  id: number;
+  name: string;
+  logoPath: string;
+}
+
 export interface CastMember {
   id: number;
   name: string;
@@ -59,6 +65,7 @@ export interface MediaDetails extends MediaItem {
 export interface HomeCatalog {
   configured: boolean;
   heroItems: MediaItem[];
+  providers: ProviderItem[];
   categories: GenreItem[];
   trendingMovies: MediaItem[];
   trendingSeries: MediaItem[];

@@ -1,5 +1,6 @@
 "use client";
 
+import Image from "next/image";
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
@@ -460,7 +461,7 @@ export function WatchPartyRoom({
                     className={`btn-tactile inline-flex h-12 shrink-0 items-center gap-2.5 whitespace-nowrap rounded-full px-6 text-sm font-bold shadow-lg ${
                       amIReady
                         ? "border border-[#95ff50]/50 bg-[#95ff50]/18 text-[#c9ffab] hover:bg-[#95ff50]/25"
-                        : "bg-white text-[#07070b] hover:bg-white/90"
+                        : "sync-pulse bg-white text-[#07070b] hover:bg-white/90"
                     }`}
                   >
                     <span
@@ -707,11 +708,16 @@ export function WatchPartyRoom({
                 )}
 
                 {episodes.length > 0 && (
-                  <div className="grid max-h-56 grid-cols-1 gap-2 overflow-y-auto sm:grid-cols-2 lg:grid-cols-3">
+                  <div className="grid max-h-72 grid-cols-1 gap-2.5 overflow-y-auto sm:grid-cols-2 lg:grid-cols-3">
                     {episodes.map((ep) => {
                       const isCurrent =
                         ep.seasonNumber === party.season &&
                         ep.episodeNumber === party.episode;
+                      const stillUrl = ep.stillPath
+                        ? `https://image.tmdb.org/t/p/w500${ep.stillPath}`
+                        : party.backdropPath
+                          ? `https://image.tmdb.org/t/p/w500${party.backdropPath}`
+                          : null;
                       return (
                         <button
                           key={ep.episodeNumber}
@@ -727,16 +733,35 @@ export function WatchPartyRoom({
                               episode: ep.episodeNumber,
                             })
                           }
-                          className={`btn-tactile rounded-2xl border p-3 text-left text-xs ${
+                          className={`episode-card btn-tactile overflow-hidden rounded-2xl border text-left text-xs ${
                             isCurrent
-                              ? "border-[#95ff50]/60 bg-[#95ff50]/12"
-                              : "border-white/[0.08] bg-white/[0.04] hover:border-white/25"
+                              ? "border-[#95ff50]/70 bg-[#95ff50]/14"
+                              : "border-white/10 bg-black/30 hover:border-white/25"
                           }`}
                         >
-                          <p className="font-mono text-[11px] font-semibold text-[#95ff50]">
-                            E{String(ep.episodeNumber).padStart(2, "0")}
-                          </p>
-                          <p className="mt-0.5 truncate font-medium text-white">
+                          <div className="relative aspect-video w-full overflow-hidden bg-black/45">
+                            {stillUrl && (
+                              <Image
+                                src={stillUrl}
+                                alt={ep.name}
+                                fill
+                                sizes="260px"
+                                className={`episode-img object-cover ${
+                                  !ep.stillPath ? "brightness-75 blur-[1px]" : ""
+                                }`}
+                              />
+                            )}
+                            <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-transparent to-transparent" />
+                            <span className="absolute bottom-1.5 left-2 rounded-full bg-black/65 px-2 py-0.5 font-mono text-[10px] font-bold text-[#95ff50]">
+                              E{String(ep.episodeNumber).padStart(2, "0")}
+                            </span>
+                            {ep.runtime && (
+                              <span className="absolute right-2 top-1.5 rounded-full bg-black/60 px-2 py-0.5 text-[10px] text-white/85">
+                                {ep.runtime}m
+                              </span>
+                            )}
+                          </div>
+                          <p className="truncate px-3 py-2 font-medium text-white">
                             {ep.name}
                           </p>
                         </button>

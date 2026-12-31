@@ -1,11 +1,11 @@
 import type {
   CastMember,
   EpisodeItem,
-  GenreItem,
   HomeCatalog,
   MediaDetails,
   MediaItem,
   MediaType,
+  ProviderItem,
   SeasonSummary,
 } from "./types";
 
@@ -138,11 +138,69 @@ function normalizeMediaItem(
   };
 }
 
+export const CURATED_PROVIDERS: Array<{
+  ids: number[];
+  label: string;
+  match: string[];
+}> = [
+  { ids: [8], label: "Netflix", match: ["netflix"] },
+  { ids: [9, 119], label: "Prime Video", match: ["amazon prime video", "prime video"] },
+  { ids: [337], label: "Disney+", match: ["disney plus", "disney+"] },
+  { ids: [350, 2], label: "Apple TV+", match: ["apple tv+", "apple tv plus"] },
+  { ids: [15], label: "Hulu", match: ["hulu"] },
+  { ids: [1899, 384], label: "HBO Max", match: ["max", "hbo max"] },
+  { ids: [531, 2303], label: "Paramount+", match: ["paramount plus", "paramount+"] },
+  { ids: [386, 387], label: "Peacock", match: ["peacock premium", "peacock"] },
+  { ids: [283], label: "Crunchyroll", match: ["crunchyroll"] },
+  { ids: [43], label: "Starz", match: ["starz"] },
+  { ids: [526], label: "AMC+", match: ["amc+", "amc plus"] },
+  { ids: [633, 583], label: "MGM+", match: ["mgm+", "mgm plus"] },
+  { ids: [520], label: "Discovery+", match: ["discovery+", "discovery plus"] },
+];
+
+export async function getWatchProviders(): Promise<ProviderItem[]> {
+  if (!isTmdbConfigured()) return [];
+
+  interface RawProvider {
+    provider_id: number;
+    provider_name: string;
+    logo_path: string | null;
+  }
+
+  const res = await tmdbFetch<{ results?: RawProvider[] }>(
+    "/watch/providers/movie",
+    { watch_region: "US" },
+    86400
+  ).catch(() => ({ results: [] as RawProvider[] }));
+
+  const list = res.results ?? [];
+  const resolved: ProviderItem[] = [];
+
+  for (const spec of CURATED_PROVIDERS) {
+    const found =
+      list.find((p) => spec.ids.includes(p.provider_id) && p.logo_path) ??
+      list.find(
+        (p) =>
+          p.logo_path &&
+          spec.match.includes(p.provider_name.toLowerCase().trim())
+      );
+    if (found?.logo_path) {
+      resolved.push({
+        id: found.provider_id,
+        name: spec.label,
+        logoPath: found.logo_path,
+      });
+    }
+  }
+  return resolved;
+}
+
 export async function getHomeCatalog(): Promise<HomeCatalog> {
   if (!isTmdbConfigured()) {
     return {
       configured: false,
       heroItems: [],
+      providers: [],
       categories: FEATURED_CATEGORIES.map((c) => ({ ...c, backdropPath: null })),
       trendingMovies: [],
       trendingSeries: [],
@@ -152,21 +210,25 @@ export async function getHomeCatalog(): Promise<HomeCatalog> {
   }
 
   const empty = { results: [] as TmdbRawItem[] };
-  const [trendingMoviesRes, trendingTvRes, topRatedRes, popularMoviesRes] =
-    await Promise.all([
-      tmdbFetch<{ results: TmdbRawItem[] }>("/trending/movie/week").catch(
-        () => empty
-      ),
-      tmdbFetch<{ results: TmdbRawItem[] }>("/trending/tv/week").catch(
-        () => empty
-      ),
-      tmdbFetch<{ results: TmdbRawItem[] }>("/movie/top_rated").catch(
-        () => empty
-      ),
-      tmdbFetch<{ results: TmdbRawItem[] }>("/movie/popular").catch(
-        () => empty
-      ),
-    ]);
+  const [
+    trendingMoviesRes,
+    trendingTvRes,
+    topRatedRes,
+    popularMoviesRes,
+    providers,
+  ] = await Promise.all([
+    tmdbFetch<{ results: TmdbRawItem[] }>("/trending/movie/week").catch(
+      () => empty
+    ),
+    tmdbFetch<{ results: TmdbRawItem[] }>("/trending/tv/week").catch(
+      () => empty
+    ),
+    tmdbFetch<{ results: TmdbRawItem[] }>("/movie/top_rated").catch(
+      () => empty
+    ),
+    tmdbFetch<{ results: TmdbRawItem[] }>("/movie/popular").catch(() => empty),
+    getWatchProviders(),
+  ]);
 
   const trendingMovies = trendingMoviesRes.results
     .filter((i) => i.poster_path || i.backdrop_path)
@@ -206,6 +268,7 @@ export async function getHomeCatalog(): Promise<HomeCatalog> {
   return {
     configured: true,
     heroItems,
+    providers,
     categories: FEATURED_CATEGORIES.map((c) => ({ ...c, backdropPath: null })),
     trendingMovies: trendingMovies.slice(0, 14),
     trendingSeries: trendingSeries.slice(0, 14),
@@ -235,6 +298,7 @@ export async function searchTmdb(
 export async function discoverCatalog(opts: {
   mediaType: MediaType;
   genreId?: number;
+  providerId?: number;
   page?: number;
 }): Promise<MediaItem[]> {
   if (!isTmdbConfigured()) return [];
@@ -245,6 +309,10 @@ export async function discoverCatalog(opts: {
   };
   if (opts.genreId) {
     params.with_genres = opts.genreId;
+  }
+  if (opts.providerId) {
+    params.with_watch_providers = opts.providerId;
+    params.watch_region = "US";
   }
 
   const res = await tmdbFetch<{ results: TmdbRawItem[] }>(

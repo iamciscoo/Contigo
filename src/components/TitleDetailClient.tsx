@@ -197,8 +197,8 @@ export function TitleDetailClient({
               className="hero-mask object-cover object-center"
             />
           )}
-          <div className="pointer-events-none absolute inset-0 bg-gradient-to-r from-[#07060d]/88 via-[#07060d]/45 to-transparent" />
-          <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#07060d]/75 via-transparent to-black/30" />
+          <div className="pointer-events-none absolute inset-0 bg-gradient-to-r from-black/75 via-black/32 to-transparent" />
+          <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/42 via-transparent to-black/25" />
 
           <div className="relative z-10 mx-auto w-full max-w-[1520px] px-4 pb-10 pt-28 sm:px-6 lg:px-12">
             {error && (
@@ -413,38 +413,77 @@ export function TitleDetailClient({
               </div>
 
               {episodes.length > 0 ? (
-                <div className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3">
+                <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
                   {episodes.map((ep) => {
                     const active = ep.episodeNumber === episode;
+                    const stillUrl = ep.stillPath
+                      ? `https://image.tmdb.org/t/p/w500${ep.stillPath}`
+                      : details?.backdropPath
+                        ? `https://image.tmdb.org/t/p/w780${details.backdropPath}`
+                        : null;
+                    const isFallbackArt = !ep.stillPath && Boolean(stillUrl);
+
                     return (
                       <div
                         key={ep.episodeNumber}
-                        className={`glass-panel flex flex-col justify-between rounded-2xl p-4 ${
-                          active ? "border-[#95ff50]/50" : ""
+                        className={`episode-card glass-panel flex flex-col justify-between overflow-hidden rounded-2xl ${
+                          active ? "border-[#95ff50]/65 ring-1 ring-[#95ff50]/35" : ""
                         }`}
                       >
                         <div>
-                          <div className="flex items-center justify-between text-xs text-white/50">
-                            <span className="font-mono font-semibold text-[#95ff50]">
+                          {/* 16:9 Episode Thumbnail */}
+                          <div className="relative aspect-video w-full overflow-hidden bg-black/40">
+                            {stillUrl ? (
+                              <Image
+                                src={stillUrl}
+                                alt={ep.name}
+                                fill
+                                sizes="(max-width: 768px) 100vw, 440px"
+                                className={`episode-img object-cover ${
+                                  isFallbackArt ? "scale-105 brightness-75 blur-[1.5px]" : ""
+                                }`}
+                              />
+                            ) : (
+                              <div className="flex h-full w-full items-center justify-center bg-gradient-to-br from-white/10 to-black/50 font-mono text-2xl font-bold text-white/30">
+                                E{String(ep.episodeNumber).padStart(2, "0")}
+                              </div>
+                            )}
+                            <div className="absolute inset-0 bg-gradient-to-t from-black/85 via-black/15 to-transparent" />
+
+                            <span className="absolute left-3 bottom-2.5 rounded-full bg-black/65 px-2.5 py-0.5 font-mono text-[11px] font-bold text-[#95ff50] backdrop-blur-md">
                               S{String(ep.seasonNumber).padStart(2, "0")}E
                               {String(ep.episodeNumber).padStart(2, "0")}
                             </span>
-                            {ep.runtime && <span>{ep.runtime}m</span>}
+                            {ep.runtime && (
+                              <span className="absolute right-3 top-2.5 rounded-full bg-black/60 px-2.5 py-0.5 text-[11px] font-medium text-white/90 backdrop-blur-md">
+                                {ep.runtime}m
+                              </span>
+                            )}
                           </div>
-                          <p className="mt-1.5 font-semibold text-white">
-                            {ep.name}
-                          </p>
-                          {ep.overview && (
-                            <p className="mt-1 line-clamp-2 text-xs text-white/60">
-                              {ep.overview}
+
+                          <div className="p-4 pb-2">
+                            <p className="line-clamp-1 text-sm font-bold text-white">
+                              {ep.name}
                             </p>
-                          )}
+                            {ep.overview ? (
+                              <p className="mt-1.5 line-clamp-2 text-xs leading-relaxed text-white/65">
+                                {ep.overview}
+                              </p>
+                            ) : (
+                              <p className="mt-1.5 text-xs text-white/45">
+                                {ep.airDate
+                                  ? `Airs ${ep.airDate}`
+                                  : "Ready to watch together."}
+                              </p>
+                            )}
+                          </div>
                         </div>
-                        <div className="mt-4 flex items-center gap-2">
+
+                        <div className="flex items-center gap-2 p-4 pt-3">
                           <button
                             type="button"
                             onClick={() => launchParty(ep.episodeNumber)}
-                            className="btn-tactile inline-flex flex-1 items-center justify-center gap-1.5 rounded-full bg-white px-3 py-1.5 text-xs font-bold text-[#07070b] hover:bg-white/90"
+                            className="btn-tactile inline-flex flex-1 items-center justify-center gap-1.5 rounded-full bg-white px-3 py-2 text-xs font-bold text-[#07070b] hover:bg-white/90"
                           >
                             <UsersThree size={14} weight="fill" />
                             <span>Watch Together</span>
@@ -455,7 +494,7 @@ export function TitleDetailClient({
                               selectEpisode(ep.episodeNumber);
                               setSoloPlaying(true);
                             }}
-                            className="btn-tactile rounded-full bg-white/10 px-3.5 py-1.5 text-xs font-medium text-white hover:bg-white/18"
+                            className="btn-tactile rounded-full bg-white/12 px-4 py-2 text-xs font-semibold text-white hover:bg-white/20"
                           >
                             Solo
                           </button>

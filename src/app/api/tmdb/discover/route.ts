@@ -9,6 +9,11 @@ export async function GET(request: Request) {
   const genreParam = Number(searchParams.get("genre"));
   const genreId =
     Number.isInteger(genreParam) && genreParam > 0 ? genreParam : undefined;
+  const providerParam = Number(searchParams.get("provider"));
+  const providerId =
+    Number.isInteger(providerParam) && providerParam > 0
+      ? providerParam
+      : undefined;
   const page = Math.max(1, Number(searchParams.get("page") ?? 1) || 1);
 
   if (!isTmdbConfigured()) {
@@ -16,7 +21,12 @@ export async function GET(request: Request) {
   }
 
   try {
-    const results = await discoverCatalog({ mediaType, genreId, page });
+    const results = await discoverCatalog({
+      mediaType,
+      genreId,
+      providerId,
+      page,
+    });
     return NextResponse.json({ configured: true, results });
   } catch (error) {
     return NextResponse.json(

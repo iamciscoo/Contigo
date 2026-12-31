@@ -52,10 +52,10 @@ export async function POST(request: Request) {
   let backdropPath =
     typeof body.backdropPath === "string" ? body.backdropPath : null;
 
-  if (!title && isTmdbConfigured()) {
+  if ((!title || !backdropPath) && isTmdbConfigured()) {
     const details = await getMediaDetails(mediaType, tmdbId).catch(() => null);
     if (details) {
-      title = details.title;
+      title = title || details.title;
       posterPath = posterPath ?? details.posterPath;
       backdropPath = backdropPath ?? details.backdropPath;
     }

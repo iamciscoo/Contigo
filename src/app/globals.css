@@ -3,9 +3,9 @@
 @theme inline {
   --font-sans: var(--font-jakarta), ui-sans-serif, system-ui, sans-serif;
   --font-mono: var(--font-jetbrains), ui-monospace, SFMono-Regular, monospace;
-  --color-canvas: #050508;
-  --color-surface: #12101a;
-  --color-surface-elevated: #1c1828;
+  --color-canvas: #0b0912;
+  --color-surface: #181322;
+  --color-surface-elevated: #241c33;
   --color-lime: #95ff50;
   --color-lime-soft: #c9ffab;
 }
@@ -22,8 +22,8 @@
 
 html,
 body {
-  background-color: #07060d;
-  color: #f4f4f8;
+  background-color: #0b0912;
+  color: #f6f6fa;
   min-height: 100dvh;
   overflow-x: hidden;
 }
@@ -34,16 +34,16 @@ body {
 }
 
 ::-webkit-scrollbar-track {
-  background: #07060b;
+  background: rgba(10, 9, 16, 0.65);
 }
 
 ::-webkit-scrollbar-thumb {
-  background: #272236;
+  background: rgba(255, 255, 255, 0.18);
   border-radius: 9999px;
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: #3a3250;
+  background: rgba(255, 255, 255, 0.3);
 }
 
 .no-scrollbar::-webkit-scrollbar {
@@ -55,25 +55,25 @@ body {
   scrollbar-width: none;
 }
 
-/* CineJoy-inspired frosted eggplant-obsidian glass */
+/* Luminous CineJoy-style frosted glass */
 .glass-pill {
-  background: rgba(24, 19, 34, 0.72);
-  backdrop-filter: blur(22px);
-  -webkit-backdrop-filter: blur(22px);
-  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: rgba(20, 17, 29, 0.56);
+  backdrop-filter: blur(22px) saturate(1.3);
+  -webkit-backdrop-filter: blur(22px) saturate(1.3);
+  border: 1px solid rgba(255, 255, 255, 0.15);
   box-shadow:
-    0 12px 36px rgba(0, 0, 0, 0.45),
-    inset 0 1px 0 rgba(255, 255, 255, 0.08);
+    0 12px 32px rgba(0, 0, 0, 0.35),
+    inset 0 1px 0 rgba(255, 255, 255, 0.12);
 }
 
 .glass-panel {
-  background: rgba(29, 23, 40, 0.62);
-  backdrop-filter: blur(20px);
-  -webkit-backdrop-filter: blur(20px);
-  border: 1px solid rgba(48, 39, 65, 0.85);
+  background: rgba(22, 18, 32, 0.52);
+  backdrop-filter: blur(20px) saturate(1.25);
+  -webkit-backdrop-filter: blur(20px) saturate(1.25);
+  border: 1px solid rgba(255, 255, 255, 0.12);
   box-shadow:
-    0 12px 32px rgba(5, 4, 10, 0.35),
-    inset 0 1px 0 rgba(255, 255, 255, 0.06);
+    0 12px 32px rgba(0, 0, 0, 0.28),
+    inset 0 1px 0 rgba(255, 255, 255, 0.08);
 }
 
 /* Emil Kowalski tactile button press: explicit properties, snappy ease-out */
@@ -83,7 +83,8 @@ body {
     background-color 180ms ease,
     border-color 180ms ease,
     color 180ms ease,
-    opacity 180ms ease;
+    opacity 180ms ease,
+    box-shadow 180ms ease;
 }
 
 .btn-tactile:active:not(:disabled) {
@@ -106,6 +107,103 @@ body {
   }
 }
 
+/* Staggered hero content entrance on slide change */
+.hero-stagger {
+  opacity: 0;
+  transform: translateY(10px);
+  animation: heroEnter 280ms var(--ease-out) forwards;
+}
+
+.hero-stagger-1 {
+  animation-delay: 0ms;
+}
+
+.hero-stagger-2 {
+  animation-delay: 50ms;
+}
+
+.hero-stagger-3 {
+  animation-delay: 100ms;
+}
+
+.hero-stagger-4 {
+  animation-delay: 150ms;
+}
+
+@keyframes heroEnter {
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+/* Hero auto-advance progress bar */
+.hero-dot-fill {
+  transform-origin: left center;
+  animation: dotFill 8s linear forwards;
+}
+
+@keyframes dotFill {
+  from {
+    transform: scaleX(0);
+  }
+  to {
+    transform: scaleX(1);
+  }
+}
+
+/* Scroll reveal for rails and sections */
+.reveal-section {
+  opacity: 0;
+  transform: translateY(14px);
+  transition:
+    opacity 280ms var(--ease-out),
+    transform 280ms var(--ease-out);
+}
+
+.reveal-visible {
+  opacity: 1;
+  transform: translateY(0);
+}
+
+/* Subtle cinema projector dust motes (GPU transform + opacity only) */
+.cinema-mote {
+  animation: moteDrift var(--mote-dur, 18s) ease-in-out var(--mote-delay, 0s)
+    infinite alternate;
+}
+
+@keyframes moteDrift {
+  0% {
+    transform: translate3d(0, 0, 0) scale(0.85);
+    opacity: 0.25;
+  }
+  50% {
+    opacity: 0.72;
+  }
+  100% {
+    transform: translate3d(var(--mote-dx, 14px), var(--mote-dy, -22px), 0)
+      scale(1.1);
+    opacity: 0.3;
+  }
+}
+
+/* Ready-check subtle lime pulse ring */
+.sync-pulse {
+  animation: syncPulse 2.2s var(--ease-out) infinite;
+}
+
+@keyframes syncPulse {
+  0% {
+    box-shadow: 0 0 0 0 rgba(149, 255, 80, 0.45);
+  }
+  70% {
+    box-shadow: 0 0 0 10px rgba(149, 255, 80, 0);
+  }
+  100% {
+    box-shadow: 0 0 0 0 rgba(149, 255, 80, 0);
+  }
+}
+
 /* Blur crossfade bridge for Play / Ready / Pause morphing buttons */
 .state-label {
   transition:
@@ -120,8 +218,8 @@ body {
 
 /* Hero & rail cinema masks */
 .hero-mask {
-  mask-image: linear-gradient(to bottom, black 52%, transparent 100%);
-  -webkit-mask-image: linear-gradient(to bottom, black 52%, transparent 100%);
+  mask-image: linear-gradient(to bottom, black 56%, transparent 100%);
+  -webkit-mask-image: linear-gradient(to bottom, black 56%, transparent 100%);
 }
 
 .rail-mask {
@@ -141,8 +239,10 @@ body {
   );
 }
 
-/* Touch-safe poster hover gated behind fine-pointer hover capability */
-.poster-card {
+/* Touch-safe hover interactions gated behind fine-pointer hover capability */
+.poster-card,
+.provider-tile,
+.episode-card {
   transition:
     transform 220ms var(--ease-out),
     border-color 200ms ease,
@@ -154,12 +254,19 @@ body {
   transition: opacity 180ms var(--ease-out);
 }
 
+.poster-img,
+.episode-img {
+  transition:
+    transform 280ms var(--ease-out),
+    filter 220ms var(--ease-out);
+}
+
 @media (hover: hover) and (pointer: fine) {
   .poster-card:hover {
-    transform: scale(1.045);
+    transform: translateY(-3px) scale(1.045);
     z-index: 20;
-    border-color: rgba(255, 255, 255, 0.28);
-    box-shadow: 0 20px 44px rgba(0, 0, 0, 0.65);
+    border-color: rgba(255, 255, 255, 0.34);
+    box-shadow: 0 22px 46px rgba(0, 0, 0, 0.55);
   }
 
   .poster-card:hover .poster-overlay {
@@ -167,18 +274,45 @@ body {
   }
 
   .poster-card:hover .poster-img {
-    filter: brightness(0.62);
+    filter: brightness(0.6);
   }
-}
 
-.poster-img {
-  transition: filter 220ms var(--ease-out);
+  .provider-tile:hover {
+    transform: translateY(-3px) scale(1.07);
+    border-color: rgba(255, 255, 255, 0.45);
+    box-shadow: 0 16px 34px rgba(0, 0, 0, 0.45);
+  }
+
+  .episode-card:hover {
+    transform: translateY(-2px);
+    border-color: rgba(255, 255, 255, 0.28);
+    box-shadow: 0 18px 36px rgba(0, 0, 0, 0.42);
+  }
+
+  .episode-card:hover .episode-img {
+    transform: scale(1.04);
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
   .btn-tactile:active:not(:disabled),
-  .poster-card:hover {
+  .poster-card:hover,
+  .provider-tile:hover,
+  .episode-card:hover,
+  .episode-card:hover .episode-img {
     transform: none;
+  }
+  .hero-stagger,
+  .reveal-section {
+    opacity: 1;
+    transform: none;
+    animation: none;
+    transition: none;
+  }
+  .cinema-mote,
+  .sync-pulse,
+  .hero-dot-fill {
+    animation: none;
   }
   .popover-enter {
     transition: opacity 160ms ease;

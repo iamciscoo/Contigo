@@ -5,16 +5,25 @@ import { useEffect, useState, type FormEvent } from "react";
 import { MagnifyingGlass } from "@phosphor-icons/react";
 import { AppShell } from "./AppShell";
 import { PosterCard } from "./PosterCard";
+import { ProviderStrip } from "./ProviderStrip";
 import { loadLocalProfile, loadTabSessionId } from "@/lib/client-id";
-import type { FavoriteItem, GenreItem, MediaItem, MediaType } from "@/lib/types";
+import type {
+  FavoriteItem,
+  GenreItem,
+  MediaItem,
+  MediaType,
+  ProviderItem,
+} from "@/lib/types";
 
 interface ExploreClientProps {
   configured: boolean;
   initialQuery: string;
   initialType: MediaType;
   initialGenreId?: number;
+  initialProviderId?: number;
   initialItems: MediaItem[];
   genres: GenreItem[];
+  providers: ProviderItem[];
 }
 
 export function ExploreClient({
@@ -22,14 +31,19 @@ export function ExploreClient({
   initialQuery,
   initialType,
   initialGenreId,
+  initialProviderId,
   initialItems,
   genres,
+  providers,
 }: ExploreClientProps) {
   const router = useRouter();
   const [items, setItems] = useState<MediaItem[]>(initialItems);
   const [searchInput, setSearchInput] = useState(initialQuery);
   const [mediaType, setMediaType] = useState<MediaType>(initialType);
   const [genreId, setGenreId] = useState<number | undefined>(initialGenreId);
+  const [providerId, setProviderId] = useState<number | undefined>(
+    initialProviderId
+  );
   const [loading, setLoading] = useState(false);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [favorites, setFavorites] = useState<Set<string>>(new Set());
@@ -39,7 +53,14 @@ export function ExploreClient({
     setSearchInput(initialQuery);
     setMediaType(initialType);
     setGenreId(initialGenreId);
-  }, [initialItems, initialQuery, initialType, initialGenreId]);
+    setProviderId(initialProviderId);
+  }, [
+    initialItems,
+    initialQuery,
+    initialType,
+    initialGenreId,
+    initialProviderId,
+  ]);
 
   useEffect(() => {
     const profile = loadLocalProfile();
@@ -52,11 +73,17 @@ export function ExploreClient({
       .catch(() => {});
   }, []);
 
-  async function applyFilter(nextType: MediaType, nextGenre?: number) {
+  async function applyFilter(
+    nextType: MediaType,
+    nextGenre?: number,
+    nextProvider?: number
+  ) {
     setMediaType(nextType);
     setGenreId(nextGenre);
+    setProviderId(nextProvider);
     const params = new URLSearchParams({ type: nextType });
     if (nextGenre) params.set("genre", String(nextGenre));
+    if (nextProvider) params.set("provider", String(nextProvider));
     router.replace(`/explore?${params.toString()}`);
 
     if (!configured) return;
@@ -134,22 +161,28 @@ export function ExploreClient({
     });
   }
 
+  const activeProvider = providers.find((p) => p.id === providerId);
   const ambientBackdrop = items[0]?.backdropPath ?? null;
+
+  const heading = initialQuery
+    ? `Results for "${initialQuery}"`
+    : activeProvider
+      ? `${mediaType === "tv" ? "Shows" : "Movies"} on ${activeProvider.name}`
+      : mediaType === "tv"
+        ? "TV Shows"
+        : "Movies";
 
   return (
     <AppShell initialQuery={initialQuery} ambientBackdropPath={ambientBackdrop}>
       <div className="mx-auto max-w-[1520px] space-y-7 px-4 sm:px-6 lg:px-12">
         <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
           <div>
-            <h1 className="text-3xl font-extrabold tracking-tight text-white">
-              {initialQuery
-                ? `Results for "${initialQuery}"`
-                : mediaType === "tv"
-                  ? "TV Shows"
-                  : "Movies"}
+            <h1 className="text-3xl font-extrabold tracking-tight text-white drop-shadow">
+              {heading}
             </h1>
-            <p className="mt-1 text-xs text-white/55">
-              Pick any title to open details or launch a synced Watch Party.
+            <p className="mt-1 text-xs text-white/65">
+              Filter by streaming provider, genre, or keyword, then start a
+              private Watch Party in one click.
             </p>
           </div>
 
@@ -157,16 +190,27 @@ export function ExploreClient({
             onSubmit={submitSearch}
             className="glass-pill flex w-full items-center gap-2 rounded-full px-4 py-2 sm:w-80"
           >
-            <MagnifyingGlass size={16} className="shrink-0 text-white/55" />
+            <MagnifyingGlass size={16} className="shrink-0 text-white/60" />
             <input
               type="search"
               value={searchInput}
               onChange={(e) => setSearchInput(e.target.value)}
               placeholder="Search titles..."
-              className="h-7 flex-1 bg-transparent text-xs text-white placeholder:text-white/45 focus:outline-none"
+              className="h-7 flex-1 bg-transparent text-xs text-white placeholder:text-white/50 focus:outline-none"
             />
           </form>
         </div>
+
+        {/* Provider Filter Rail */}
+        {!initialQuery && providers.length > 0 && (
+          <ProviderStrip
+            providers={providers}
+            activeProviderId={providerId}
+            onSelectProvider={(nextProvider) =>
+              applyFilter(mediaType, genreId, nextProvider)
+            }
+          />
+        )}
 
         {!initialQuery && (
           <div className="flex flex-wrap items-center gap-2">
@@ -175,11 +219,11 @@ export function ExploreClient({
                 <button
                   key={t}
                   type="button"
-                  onClick={() => applyFilter(t, genreId)}
+                  onClick={() => applyFilter(t, genreId, providerId)}
                   className={`btn-tactile rounded-full px-4 py-1.5 text-xs font-semibold ${
                     mediaType === t
                       ? "bg-white text-[#07070b]"
-                      : "text-white/70 hover:text-white"
+                      : "text-white/75 hover:text-white"
                   }`}
                 >
                   {t === "movie" ? "Movies" : "Shows"}
@@ -189,11 +233,11 @@ export function ExploreClient({
 
             <button
               type="button"
-              onClick={() => applyFilter(mediaType, undefined)}
+              onClick={() => applyFilter(mediaType, undefined, providerId)}
               className={`btn-tactile rounded-full px-3.5 py-2 text-xs font-medium ${
                 !genreId
-                  ? "bg-[#95ff50]/15 text-[#95ff50] ring-1 ring-[#95ff50]/40"
-                  : "bg-white/[0.06] text-white/75 hover:bg-white/12"
+                  ? "bg-[#95ff50]/18 text-[#c9ffab] ring-1 ring-[#95ff50]/45"
+                  : "glass-panel text-white/80 hover:border-white/25"
               }`}
             >
               All Genres
@@ -202,11 +246,11 @@ export function ExploreClient({
               <button
                 key={g.id}
                 type="button"
-                onClick={() => applyFilter(mediaType, g.id)}
+                onClick={() => applyFilter(mediaType, g.id, providerId)}
                 className={`btn-tactile rounded-full px-3.5 py-2 text-xs font-medium ${
                   genreId === g.id
-                    ? "bg-[#95ff50]/15 text-[#95ff50] ring-1 ring-[#95ff50]/40"
-                    : "bg-white/[0.06] text-white/75 hover:bg-white/12"
+                    ? "bg-[#95ff50]/18 text-[#c9ffab] ring-1 ring-[#95ff50]/45"
+                    : "glass-panel text-white/80 hover:border-white/25"
                 }`}
               >
                 {g.name}
@@ -216,7 +260,7 @@ export function ExploreClient({
         )}
 
         {!configured ? (
-          <div className="glass-panel rounded-3xl p-6 text-sm text-white/70">
+          <div className="glass-panel rounded-3xl p-6 text-sm text-white/75">
             TMDB is not configured yet. Add TMDB_READ_ACCESS_TOKEN or
             TMDB_API_KEY in .env.local, or start a Watch Party by TMDB ID on the
             Watch Party page.
@@ -226,12 +270,12 @@ export function ExploreClient({
             {Array.from({ length: 12 }).map((_, i) => (
               <div
                 key={i}
-                className="aspect-[2/3] animate-pulse rounded-xl bg-white/[0.05]"
+                className="aspect-[2/3] animate-pulse rounded-xl bg-white/10"
               />
             ))}
           </div>
         ) : items.length === 0 ? (
-          <div className="glass-panel rounded-3xl p-10 text-center text-sm text-white/55">
+          <div className="glass-panel rounded-3xl p-10 text-center text-sm text-white/65">
             No titles found matching this filter.
           </div>
         ) : (

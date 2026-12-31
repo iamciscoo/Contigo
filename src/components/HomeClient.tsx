@@ -18,6 +18,8 @@ import {
 import { AppShell } from "./AppShell";
 import { GlassSelect } from "./GlassSelect";
 import { PosterRail } from "./PosterRail";
+import { ProviderStrip } from "./ProviderStrip";
+import { RevealSection } from "./RevealSection";
 import { loadLocalProfile, loadTabSessionId } from "@/lib/client-id";
 import { formatClock } from "@/lib/sync";
 import { genreNamesFromIds } from "@/lib/tmdb-shared";
@@ -32,6 +34,7 @@ import type {
 export function HomeClient({ catalog }: { catalog: HomeCatalog }) {
   const router = useRouter();
   const [heroIndex, setHeroIndex] = useState(0);
+  const [heroPaused, setHeroPaused] = useState(false);
   const [progress, setProgress] = useState<WatchProgressItem[]>([]);
   const [favorites, setFavorites] = useState<Set<string>>(new Set());
   const [busyId, setBusyId] = useState<string | null>(null);
@@ -39,7 +42,16 @@ export function HomeClient({ catalog }: { catalog: HomeCatalog }) {
   const [quickId, setQuickId] = useState("550");
   const [quickType, setQuickType] = useState<MediaType>("movie");
 
+  const slideCount = catalog.heroItems.length;
   const activeHero = catalog.heroItems[heroIndex] ?? null;
+
+  useEffect(() => {
+    if (slideCount <= 1 || heroPaused) return;
+    const timer = setInterval(() => {
+      setHeroIndex((i) => (i + 1) % slideCount);
+    }, 8000);
+    return () => clearInterval(timer);
+  }, [slideCount, heroPaused]);
 
   useEffect(() => {
     const profile = loadLocalProfile();
@@ -137,10 +149,10 @@ export function HomeClient({ catalog }: { catalog: HomeCatalog }) {
       fullBleedTop={Boolean(activeHero)}
       ambientBackdropPath={activeHero?.backdropPath ?? null}
     >
-      <div className="space-y-10">
+      <div className="space-y-9">
         {partyError && (
           <div className="mx-auto max-w-[1520px] px-4 pt-20 sm:px-6 lg:px-12">
-            <div className="flex items-center gap-3 rounded-2xl border border-rose-500/35 bg-rose-950/40 px-4 py-3 text-sm text-rose-100">
+            <div className="flex items-center gap-3 rounded-2xl border border-rose-500/35 bg-rose-950/50 px-4 py-3 text-sm text-rose-100">
               <WarningCircle size={18} weight="fill" className="shrink-0" />
               <span>{partyError}</span>
             </div>
@@ -149,7 +161,11 @@ export function HomeClient({ catalog }: { catalog: HomeCatalog }) {
 
         {/* Full-bleed CineJoy-inspired Hero Carousel */}
         {activeHero ? (
-          <section className="relative flex min-h-[78dvh] max-h-[820px] w-full items-end overflow-hidden">
+          <section
+            onMouseEnter={() => setHeroPaused(true)}
+            onMouseLeave={() => setHeroPaused(false)}
+            className="relative flex min-h-[76dvh] max-h-[800px] w-full items-end overflow-hidden"
+          >
             {heroBackdrop && (
               <Image
                 key={heroBackdrop}
@@ -161,36 +177,36 @@ export function HomeClient({ catalog }: { catalog: HomeCatalog }) {
                 className="hero-mask object-cover object-center transition-opacity duration-500"
               />
             )}
-            <div className="pointer-events-none absolute inset-0 bg-gradient-to-r from-[#07060d]/85 via-[#07060d]/35 to-transparent" />
-            <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#07060d]/70 via-transparent to-black/30" />
+            <div className="pointer-events-none absolute inset-0 bg-gradient-to-r from-black/68 via-black/22 to-transparent" />
+            <div className="pointer-events-none absolute inset-x-0 top-0 h-32 bg-gradient-to-b from-black/35 to-transparent" />
 
-            <div className="relative z-10 mx-auto flex w-full max-w-[1520px] flex-col justify-between gap-6 px-4 pb-12 pt-28 sm:px-6 lg:flex-row lg:items-end lg:px-12 lg:pb-16">
-              <div className="max-w-2xl">
-                <div className="mb-4 inline-flex items-center gap-2 rounded-full bg-white/10 px-3 py-1 text-xs font-semibold text-[#95ff50] backdrop-blur-md ring-1 ring-white/15">
+            <div className="relative z-10 mx-auto flex w-full max-w-[1520px] flex-col justify-between gap-6 px-4 pb-10 pt-28 sm:px-6 lg:flex-row lg:items-end lg:px-12 lg:pb-14">
+              <div key={`${activeHero.mediaType}:${activeHero.id}`} className="max-w-2xl">
+                <div className="hero-stagger hero-stagger-1 mb-4 inline-flex items-center gap-2 rounded-full bg-black/35 px-3 py-1 text-xs font-semibold text-[#95ff50] backdrop-blur-md ring-1 ring-white/20">
                   <span className="h-1.5 w-1.5 rounded-full bg-[#95ff50]" />
-                  <span>
-                    #{heroIndex + 1} Trending on Contigo
-                  </span>
+                  <span>#{heroIndex + 1} Trending on Contigo</span>
                 </div>
 
-                {heroLogo ? (
-                  <div className="mb-4 max-w-[380px] sm:max-w-[460px]">
-                    <Image
-                      src={heroLogo}
-                      alt={activeHero.title}
-                      width={460}
-                      height={160}
-                      priority
-                      className="max-h-24 w-auto object-contain drop-shadow-[0_10px_28px_rgba(0,0,0,0.85)] sm:max-h-36"
-                    />
-                  </div>
-                ) : (
-                  <h1 className="text-4xl font-extrabold tracking-tight text-white drop-shadow-lg sm:text-5xl lg:text-6xl lg:leading-[1.05]">
-                    {activeHero.title}
-                  </h1>
-                )}
+                <div className="hero-stagger hero-stagger-2">
+                  {heroLogo ? (
+                    <div className="mb-4 max-w-[380px] sm:max-w-[460px]">
+                      <Image
+                        src={heroLogo}
+                        alt={activeHero.title}
+                        width={460}
+                        height={160}
+                        priority
+                        className="max-h-24 w-auto object-contain drop-shadow-[0_10px_28px_rgba(0,0,0,0.85)] sm:max-h-36"
+                      />
+                    </div>
+                  ) : (
+                    <h1 className="text-4xl font-extrabold tracking-tight text-white drop-shadow-lg sm:text-5xl lg:text-6xl lg:leading-[1.05]">
+                      {activeHero.title}
+                    </h1>
+                  )}
+                </div>
 
-                <div className="mt-3 flex flex-wrap items-center gap-3 text-xs font-medium text-white/85 sm:text-sm">
+                <div className="hero-stagger hero-stagger-3 mt-3 flex flex-wrap items-center gap-3 text-xs font-medium text-white/90 sm:text-sm">
                   {activeHero.voteAverage > 0 && (
                     <span className="inline-flex items-center gap-1 font-semibold">
                       <Star
@@ -202,24 +218,24 @@ export function HomeClient({ catalog }: { catalog: HomeCatalog }) {
                     </span>
                   )}
                   {activeHero.releaseYear && (
-                    <span className="inline-flex items-center gap-1 text-white/75">
+                    <span className="inline-flex items-center gap-1 text-white/80">
                       <CalendarBlank size={14} />
                       {activeHero.releaseYear}
                     </span>
                   )}
                   {heroGenres.length > 0 && (
-                    <span className="inline-flex items-center gap-1 text-white/75">
+                    <span className="inline-flex items-center gap-1 text-white/80">
                       <FilmStrip size={14} />
                       {heroGenres.join(" · ")}
                     </span>
                   )}
                 </div>
 
-                <p className="mt-3 line-clamp-3 max-w-[58ch] text-sm leading-relaxed text-white/80 sm:text-[15px]">
+                <p className="hero-stagger hero-stagger-3 mt-3 line-clamp-3 max-w-[58ch] text-sm leading-relaxed text-white/85 drop-shadow sm:text-[15px]">
                   {activeHero.overview}
                 </p>
 
-                <div className="mt-6 flex flex-wrap items-center gap-3">
+                <div className="hero-stagger hero-stagger-4 mt-6 flex flex-wrap items-center gap-3">
                   <button
                     type="button"
                     disabled={
@@ -244,7 +260,6 @@ export function HomeClient({ catalog }: { catalog: HomeCatalog }) {
                     </span>
                   </button>
 
-                  {/* CineJoy-style segmented glass action pill */}
                   <div className="glass-pill inline-flex h-12 items-center overflow-hidden rounded-full">
                     <button
                       type="button"
@@ -255,7 +270,7 @@ export function HomeClient({ catalog }: { catalog: HomeCatalog }) {
                       className={`btn-tactile inline-flex h-full items-center justify-center px-4 ${
                         heroFavorited
                           ? "text-[#95ff50]"
-                          : "text-white hover:bg-white/10"
+                          : "text-white hover:bg-white/12"
                       }`}
                     >
                       {heroFavorited ? (
@@ -264,11 +279,11 @@ export function HomeClient({ catalog }: { catalog: HomeCatalog }) {
                         <Plus size={18} weight="bold" />
                       )}
                     </button>
-                    <span className="h-5 w-px bg-white/15" aria-hidden="true" />
+                    <span className="h-5 w-px bg-white/18" aria-hidden="true" />
                     <Link
                       href={`/title/${activeHero.mediaType}/${activeHero.id}`}
                       aria-label="More Info"
-                      className="btn-tactile inline-flex h-full items-center justify-center px-4 text-white hover:bg-white/10"
+                      className="btn-tactile inline-flex h-full items-center justify-center px-4 text-white hover:bg-white/12"
                     >
                       <Info size={18} />
                     </Link>
@@ -276,8 +291,8 @@ export function HomeClient({ catalog }: { catalog: HomeCatalog }) {
                 </div>
               </div>
 
-              {/* Hero carousel dots */}
-              {catalog.heroItems.length > 1 && (
+              {/* Hero Carousel Dots with smooth progress fill */}
+              {slideCount > 1 && (
                 <div
                   className="flex items-center gap-2 self-start lg:self-end"
                   role="tablist"
@@ -293,12 +308,21 @@ export function HomeClient({ catalog }: { catalog: HomeCatalog }) {
                         aria-selected={current}
                         aria-label={`Show ${slide.title}`}
                         onClick={() => setHeroIndex(idx)}
-                        className={`btn-tactile h-2 rounded-full ${
+                        className={`btn-tactile relative h-2 overflow-hidden rounded-full ${
                           current
-                            ? "w-7 bg-white"
-                            : "w-2 bg-white/35 hover:bg-white/65"
+                            ? "w-8 bg-white/30"
+                            : "w-2 bg-white/40 hover:bg-white/70"
                         }`}
-                      />
+                      >
+                        {current && (
+                          <span
+                            key={`fill-${heroIndex}-${heroPaused ? "p" : "r"}`}
+                            className={`absolute inset-0 rounded-full bg-white ${
+                              heroPaused ? "" : "hero-dot-fill"
+                            }`}
+                          />
+                        )}
+                      </button>
                     );
                   })}
                 </div>
@@ -314,7 +338,7 @@ export function HomeClient({ catalog }: { catalog: HomeCatalog }) {
               <h1 className="mt-4 text-3xl font-extrabold tracking-tight text-white sm:text-4xl">
                 Watch together, in perfect lockstep
               </h1>
-              <p className="mt-2 max-w-[54ch] text-sm text-white/70">
+              <p className="mt-2 max-w-[54ch] text-sm text-white/75">
                 Add your TMDB token in .env.local to load trending posters and
                 search, or start a synced BeamCube party directly by TMDB ID:
               </p>
@@ -341,11 +365,11 @@ export function HomeClient({ catalog }: { catalog: HomeCatalog }) {
                   min={1}
                   value={quickId}
                   onChange={(e) => setQuickId(e.target.value)}
-                  className="h-11 w-36 rounded-full border border-white/15 bg-[#12101a] px-4 text-sm text-white"
+                  className="h-10 w-36 rounded-full border border-white/15 bg-black/35 px-4 text-sm text-white"
                 />
                 <button
                   type="submit"
-                  className="btn-tactile inline-flex h-11 items-center gap-2 rounded-full bg-white px-6 text-sm font-bold text-[#07070b]"
+                  className="btn-tactile inline-flex h-10 items-center gap-2 rounded-full bg-white px-6 text-sm font-bold text-[#07070b]"
                 >
                   <UsersThree size={16} weight="fill" />
                   <span>Start Watch Party</span>
@@ -355,22 +379,23 @@ export function HomeClient({ catalog }: { catalog: HomeCatalog }) {
           </section>
         )}
 
-        {/* Genre Quick Strip + Live Watch Parties / Continue Watching */}
+        {/* Browse by Provider (CineJoy signature) + Genre Quick Strip + Continue Watching */}
         <div className="mx-auto max-w-[1520px] space-y-8 px-4 sm:px-6 lg:px-12">
-          {/* Genre Pill Bar */}
+          <ProviderStrip providers={catalog.providers} />
+
           <div className="no-scrollbar flex items-center gap-2 overflow-x-auto pb-1">
             <Link
               href="/party"
-              className="btn-tactile inline-flex shrink-0 items-center gap-2 rounded-full bg-[#95ff50]/15 px-4 py-2 text-xs font-semibold text-[#95ff50] ring-1 ring-[#95ff50]/35 hover:bg-[#95ff50]/25"
+              className="btn-tactile inline-flex shrink-0 items-center gap-2 rounded-full bg-[#95ff50]/18 px-4 py-2 text-xs font-semibold text-[#c9ffab] ring-1 ring-[#95ff50]/45 backdrop-blur-md hover:bg-[#95ff50]/28"
             >
-              <UsersThree size={15} weight="fill" />
+              <UsersThree size={15} weight="fill" className="text-[#95ff50]" />
               <span>Join or Create Party</span>
             </Link>
             {catalog.categories.map((cat) => (
               <Link
                 key={cat.id}
                 href={`/explore?type=movie&genre=${cat.id}`}
-                className="glass-panel btn-tactile shrink-0 rounded-full px-4 py-2 text-xs font-medium text-white/80 hover:border-white/25 hover:text-white"
+                className="glass-panel btn-tactile shrink-0 rounded-full px-4 py-2 text-xs font-medium text-white/85 hover:border-white/30 hover:text-white"
               >
                 {cat.name}
               </Link>
@@ -378,14 +403,14 @@ export function HomeClient({ catalog }: { catalog: HomeCatalog }) {
           </div>
 
           {progress.length > 0 && (
-            <section>
+            <RevealSection>
               <div className="mb-3 flex items-center justify-between">
-                <h2 className="text-lg font-semibold text-white/95">
+                <h2 className="text-lg font-semibold text-white">
                   Continue Watching
                 </h2>
                 <Link
                   href="/continue"
-                  className="text-xs font-medium text-white/55 hover:text-[#95ff50]"
+                  className="text-xs font-medium text-white/65 hover:text-[#95ff50]"
                 >
                   View all
                 </Link>
@@ -401,7 +426,10 @@ export function HomeClient({ catalog }: { catalog: HomeCatalog }) {
                     item.durationSec > 0
                       ? Math.min(
                           100,
-                          Math.max(4, (item.positionSec / item.durationSec) * 100)
+                          Math.max(
+                            4,
+                            (item.positionSec / item.durationSec) * 100
+                          )
                         )
                       : 15;
                   return (
@@ -420,7 +448,7 @@ export function HomeClient({ catalog }: { catalog: HomeCatalog }) {
                           positionSec: item.positionSec,
                         })
                       }
-                      className="glass-panel btn-tactile group relative aspect-video overflow-hidden rounded-2xl text-left"
+                      className="episode-card glass-panel btn-tactile group relative aspect-video overflow-hidden rounded-2xl text-left"
                     >
                       {thumb && (
                         <Image
@@ -428,15 +456,15 @@ export function HomeClient({ catalog }: { catalog: HomeCatalog }) {
                           alt={item.title}
                           fill
                           sizes="360px"
-                          className="object-cover transition-transform duration-300 group-hover:scale-[1.03]"
+                          className="episode-img object-cover"
                         />
                       )}
-                      <div className="absolute inset-0 bg-gradient-to-t from-black/90 via-black/35 to-transparent" />
+                      <div className="absolute inset-0 bg-gradient-to-t from-black/90 via-black/30 to-transparent" />
                       <div className="absolute inset-x-3.5 bottom-3">
                         <p className="truncate text-sm font-semibold text-white">
                           {item.title}
                         </p>
-                        <div className="mt-1 flex items-center justify-between font-mono text-[11px] text-white/70">
+                        <div className="mt-1 flex items-center justify-between font-mono text-[11px] text-white/75">
                           <span>{formatClock(item.positionSec)}</span>
                           <span>
                             {item.durationSec > 0
@@ -444,7 +472,7 @@ export function HomeClient({ catalog }: { catalog: HomeCatalog }) {
                               : "Resume"}
                           </span>
                         </div>
-                        <div className="mt-1.5 h-1 w-full overflow-hidden rounded-full bg-white/20">
+                        <div className="mt-1.5 h-1 w-full overflow-hidden rounded-full bg-white/25">
                           <div
                             className="h-full rounded-full bg-[#95ff50]"
                             style={{ width: `${pct}%` }}
@@ -455,89 +483,96 @@ export function HomeClient({ catalog }: { catalog: HomeCatalog }) {
                   );
                 })}
               </div>
-            </section>
+            </RevealSection>
           )}
         </div>
 
-        {/* 2:3 Cinema Poster Rails */}
+        {/* Scroll-Revealed 2:3 Cinema Poster Rails */}
         <div className="mx-auto max-w-[1600px] space-y-9">
-          <PosterRail
-            title="Trending Movies"
-            viewAllHref="/explore?type=movie"
-            items={catalog.trendingMovies}
-            favorites={favorites}
-            busyId={busyId}
-            onStartParty={(m) =>
-              startParty({
-                mediaType: "movie",
-                tmdbId: m.id,
-                title: m.title,
-                posterPath: m.posterPath,
-                backdropPath: m.backdropPath,
-              })
-            }
-            onToggleFavorite={toggleFavorite}
-          />
+          <RevealSection>
+            <PosterRail
+              title="Trending Movies"
+              viewAllHref="/explore?type=movie"
+              items={catalog.trendingMovies}
+              favorites={favorites}
+              busyId={busyId}
+              onStartParty={(m) =>
+                startParty({
+                  mediaType: "movie",
+                  tmdbId: m.id,
+                  title: m.title,
+                  posterPath: m.posterPath,
+                  backdropPath: m.backdropPath,
+                })
+              }
+              onToggleFavorite={toggleFavorite}
+            />
+          </RevealSection>
 
-          <PosterRail
-            title="Trending Series"
-            viewAllHref="/explore?type=tv"
-            items={catalog.trendingSeries}
-            favorites={favorites}
-            busyId={busyId}
-            onStartParty={(m) =>
-              startParty({
-                mediaType: "tv",
-                tmdbId: m.id,
-                title: m.title,
-                posterPath: m.posterPath,
-                backdropPath: m.backdropPath,
-                season: 1,
-                episode: 1,
-              })
-            }
-            onToggleFavorite={toggleFavorite}
-          />
+          <RevealSection delayMs={40}>
+            <PosterRail
+              title="Trending Series"
+              viewAllHref="/explore?type=tv"
+              items={catalog.trendingSeries}
+              favorites={favorites}
+              busyId={busyId}
+              onStartParty={(m) =>
+                startParty({
+                  mediaType: "tv",
+                  tmdbId: m.id,
+                  title: m.title,
+                  posterPath: m.posterPath,
+                  backdropPath: m.backdropPath,
+                  season: 1,
+                  episode: 1,
+                })
+              }
+              onToggleFavorite={toggleFavorite}
+            />
+          </RevealSection>
 
-          <PosterRail
-            title="Top Rated Cinema"
-            viewAllHref="/explore?type=movie"
-            items={catalog.topRatedMovies}
-            favorites={favorites}
-            busyId={busyId}
-            onStartParty={(m) =>
-              startParty({
-                mediaType: "movie",
-                tmdbId: m.id,
-                title: m.title,
-                posterPath: m.posterPath,
-                backdropPath: m.backdropPath,
-              })
-            }
-            onToggleFavorite={toggleFavorite}
-          />
+          <RevealSection delayMs={60}>
+            <PosterRail
+              title="Top Rated Cinema"
+              viewAllHref="/explore?type=movie"
+              items={catalog.topRatedMovies}
+              favorites={favorites}
+              busyId={busyId}
+              onStartParty={(m) =>
+                startParty({
+                  mediaType: "movie",
+                  tmdbId: m.id,
+                  title: m.title,
+                  posterPath: m.posterPath,
+                  backdropPath: m.backdropPath,
+                })
+              }
+              onToggleFavorite={toggleFavorite}
+            />
+          </RevealSection>
 
-          <PosterRail
-            title="Popular Right Now"
-            viewAllHref="/explore?type=movie"
-            items={catalog.popularMovies}
-            favorites={favorites}
-            busyId={busyId}
-            onStartParty={(m) =>
-              startParty({
-                mediaType: "movie",
-                tmdbId: m.id,
-                title: m.title,
-                posterPath: m.posterPath,
-                backdropPath: m.backdropPath,
-              })
-            }
-            onToggleFavorite={toggleFavorite}
-          />
+          <RevealSection delayMs={80}>
+            <PosterRail
+              title="Popular Right Now"
+              viewAllHref="/explore?type=movie"
+              items={catalog.popularMovies}
+              favorites={favorites}
+              busyId={busyId}
+              onStartParty={(m) =>
+                startParty({
+                  mediaType: "movie",
+                  tmdbId: m.id,
+                  title: m.title,
+                  posterPath: m.posterPath,
+                  backdropPath: m.backdropPath,
+                })
+              }
+              onToggleFavorite={toggleFavorite}
+            />
+          </RevealSection>
         </div>
 
-        {/* Minimal Cinema Footer */}
-        <footer className="mx-auto max-w-[1520px] border-t border-white/[0.06] px-4 py-8 text-center text-xs text-white/40 sm:px-6 lg:px-12">
+        <footer className="mx-auto max-w-[1520px] border-t border-white/10 px-4 py-8 text-center text-xs text-white/50 sm:px-6 lg:px-12">
           <p>
             Contigo synchronizes watch parties using TMDB metadata and your
             personal BeamCube server.
