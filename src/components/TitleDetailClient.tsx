@@ -25,6 +25,11 @@ import {
   type LocalProfile,
 } from "@/lib/client-id";
 import { ensureGsapRegistered, gsap, ScrollTrigger } from "@/lib/gsap";
+import {
+  readLocalFavorites,
+  toggleLocalFavoriteList,
+  writeLocalFavorites,
+} from "@/lib/local-library";
 import type {
   BeamCubeAvailability,
   EpisodeItem,
@@ -178,17 +183,10 @@ export function TitleDetailClient({
   }, [details?.runtime]);
 
   useEffect(() => {
-    const profile = loadLocalProfile();
-    fetch(`/api/favorites?clientId=${encodeURIComponent(profile.clientId)}`)
-      .then((r) => r.json())
-      .then((d) => {
-        const match = (d.items ?? []).some(
-          (i: { mediaType: string; tmdbId: number }) =>
-            i.mediaType === mediaType && i.tmdbId === tmdbId
-        );
-        setFavorited(match);
-      })
-      .catch(() => {});
+    const match = readLocalFavorites().some(
+      (i) => i.mediaType === mediaType && i.tmdbId === tmdbId
+    );
+    setFavorited(match);
   }, [mediaType, tmdbId]);
 
   async function selectSeason(nextSeason: number) {
@@ -254,7 +252,19 @@ export function TitleDetailClient({
 
   async function toggleFavorite() {
     const profile = loadLocalProfile();
-    const res = await fetch("/api/favorites", {
+    const res = toggleLocalFavoriteList(readLocalFavorites(), {
+      mediaType,
+      tmdbId,
+      title,
+      posterPath: details?.posterPath ?? null,
+      backdropPath: details?.backdropPath ?? null,
+      voteAverage: details?.voteAverage ?? null,
+      releaseYear: details?.releaseYear ?? null,
+    });
+    writeLocalFavorites(res.items);
+    setFavorited(res.favorited);
+
+    fetch("/api/favorites", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
@@ -267,10 +277,7 @@ export function TitleDetailClient({
         voteAverage: details?.voteAverage ?? null,
         releaseYear: details?.releaseYear ?? null,
       }),
-    });
-    if (!res.ok) return;
-    const data = await res.json();
-    setFavorited(Boolean(data.favorited));
+    }).catch(() => {});
   }
 
   const soloHref =

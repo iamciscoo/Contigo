@@ -22,6 +22,7 @@ import {
   loadTabSessionId,
   type LocalProfile,
 } from "@/lib/client-id";
+import { saveLocalProgressItem } from "@/lib/local-library";
 import { formatClock } from "@/lib/sync";
 import type {
   BeamCubeAvailability,
@@ -105,14 +106,33 @@ export function WatchSoloClient({
     ]
   );
 
-  // Track solo playback time via BeamCube postMessage so Watch Room handoff & Continue Watching stay exact.
+  // Track solo playback locally every 10s (0 server cost) and sync to DB on pause/exit or every 3m.
   useEffect(() => {
-    function saveProgress(pos: number, dur: number) {
+    let lastLocalPos = 0;
+
+    function persistLocal(pos: number, dur: number) {
+      if (pos < 1) return;
+      saveLocalProgressItem({
+        mediaType,
+        tmdbId,
+        title,
+        backdropPath: details?.backdropPath ?? null,
+        posterPath: details?.posterPath ?? null,
+        season,
+        episode,
+        positionSec: pos,
+        durationSec: dur,
+      });
+    }
+
+    function saveProgressCloud(pos: number, dur: number, keepalive = false) {
       const profile = loadLocalProfile();
-      if (!profile.clientId || pos < 1) return;
+      if (!profile.clientId || pos < 5) return;
+      persistLocal(pos, dur);
       fetch("/api/progress", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
+        keepalive,
         body: JSON.stringify({
           clientId: profile.clientId,
           mediaType,
@@ -144,20 +164,33 @@ export function WatchSoloClient({
         setPlayerError(parsed.message ?? "BeamCube could not start playback.");
       }
       if (parsed.event === "pause" && typeof parsed.time === "number") {
-        saveProgress(parsed.time, durationRef.current);
-      }
-      if (
-        parsed.event === "time" &&
-        typeof parsed.time === "number" &&
-        Date.now() - lastSavedRef.current > 15_000
-      ) {
         lastSavedRef.current = Date.now();
-        saveProgress(parsed.time, durationRef.current);
+        saveProgressCloud(parsed.time, durationRef.current);
+      }
+      if (parsed.event === "time" && typeof parsed.time === "number") {
+        if (Math.abs(parsed.time - lastLocalPos) >= 10) {
+          lastLocalPos = parsed.time;
+          persistLocal(parsed.time, durationRef.current);
+        }
+        if (Date.now() - lastSavedRef.current > 180_000) {
+          lastSavedRef.current = Date.now();
+          saveProgressCloud(parsed.time, durationRef.current);
+        }
       }
     }
 
+    const onPageHide = () => {
+      if (timeRef.current >= 5) {
+        saveProgressCloud(timeRef.current, durationRef.current, true);
+      }
+    };
+
     window.addEventListener("message", onMessage);
-    return () => window.removeEventListener("message", onMessage);
+    window.addEventListener("pagehide", onPageHide);
+    return () => {
+      window.removeEventListener("message", onMessage);
+      window.removeEventListener("pagehide", onPageHide);
+    };
   }, [
     details?.backdropPath,
     details?.posterPath,

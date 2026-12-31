@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   ArrowsClockwise,
+  ChatCircleDots,
   Check,
   CheckCircle,
   Circle,
@@ -22,6 +23,7 @@ import {
   ShieldCheck,
   SpeakerHigh,
   SpeakerSlash,
+  UsersThree,
   WarningCircle,
 } from "@phosphor-icons/react";
 import { AppShell } from "./AppShell";
@@ -87,6 +89,9 @@ export function WatchPartyRoom({
   const [copiedCode, setCopiedCode] = useState(false);
   const [requestingControl, setRequestingControl] = useState(false);
   const [nameConfirmed, setNameConfirmed] = useState(false);
+  const [mobileChatOpen, setMobileChatOpen] = useState(false);
+  const [unreadCount, setUnreadCount] = useState(0);
+  const seenMessagesCountRef = useRef(messages.length);
   const [scrubbing, setScrubbing] = useState<number | null>(null);
   const [tvDetails, setTvDetails] = useState<MediaDetails | null>(null);
   const [episodes, setEpisodes] = useState<EpisodeItem[]>([]);
@@ -107,6 +112,33 @@ export function WatchPartyRoom({
     window.scrollTo({ top: 0, behavior: "instant" });
   }, [code]);
 
+  // Track unread chat messages while the mobile chat sheet is closed.
+  useEffect(() => {
+    if (mobileChatOpen) {
+      seenMessagesCountRef.current = messages.length;
+      setUnreadCount(0);
+      return;
+    }
+    const delta = messages.length - seenMessagesCountRef.current;
+    if (delta > 0) {
+      const recent = messages.slice(-delta);
+      const chatDelta = recent.filter((m) => m.kind === "chat").length;
+      if (chatDelta > 0) {
+        setUnreadCount((prev) => prev + chatDelta);
+      }
+      seenMessagesCountRef.current = messages.length;
+    }
+  }, [messages, mobileChatOpen]);
+
+  useEffect(() => {
+    if (!mobileChatOpen) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setMobileChatOpen(false);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [mobileChatOpen]);
+
   // Verify BeamCube availability so unreleased titles show a clear notice instead of a silent black frame.
   useEffect(() => {
     if (!party) return;
@@ -120,7 +152,14 @@ export function WatchPartyRoom({
         if (active && d) setStreamStatus(d);
       })
       .catch(() => {});
-    return () => {
+    const pendingRequestCount = isHost
+    ? participants.filter((p) => p.controlRequested && !p.isAdmin && !p.isHost)
+        .length
+    : 0;
+  const mobileChatBadge = unreadCount + pendingRequestCount;
+  const latestMessage = messages[messages.length - 1] ?? null;
+
+  return () => {
       active = false;
     };
   }, [party?.mediaType, party?.tmdbId, party?.season, party?.episode]);
@@ -278,7 +317,14 @@ export function WatchPartyRoom({
   }
 
   if (loading) {
-    return (
+    const pendingRequestCount = isHost
+    ? participants.filter((p) => p.controlRequested && !p.isAdmin && !p.isHost)
+        .length
+    : 0;
+  const mobileChatBadge = unreadCount + pendingRequestCount;
+  const latestMessage = messages[messages.length - 1] ?? null;
+
+  return (
       <AppShell showBack>
         <div className="mx-auto max-w-[1520px] px-4 sm:px-6 lg:px-12">
           <div className="h-[62vh] animate-pulse rounded-3xl bg-white/[0.05]" />
@@ -288,7 +334,14 @@ export function WatchPartyRoom({
   }
 
   if (error || !party) {
-    return (
+    const pendingRequestCount = isHost
+    ? participants.filter((p) => p.controlRequested && !p.isAdmin && !p.isHost)
+        .length
+    : 0;
+  const mobileChatBadge = unreadCount + pendingRequestCount;
+  const latestMessage = messages[messages.length - 1] ?? null;
+
+  return (
       <AppShell showBack>
         <div className="mx-auto max-w-lg px-4 pt-12">
           <div className="glass-panel rounded-3xl p-8 text-center">
@@ -328,6 +381,13 @@ export function WatchPartyRoom({
     Boolean(profile.clientId) &&
     !nameConfirmed &&
     !hasCustomDisplayName(profile);
+
+  const pendingRequestCount = isHost
+    ? participants.filter((p) => p.controlRequested && !p.isAdmin && !p.isHost)
+        .length
+    : 0;
+  const mobileChatBadge = unreadCount + pendingRequestCount;
+  const latestMessage = messages[messages.length - 1] ?? null;
 
   return (
     <AppShell showBack ambientBackdropPath={party.backdropPath}>
@@ -440,6 +500,24 @@ export function WatchPartyRoom({
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setMobileChatOpen(true)}
+              className="btn-tactile relative inline-flex h-9 items-center gap-1.5 rounded-full border border-[#FF5C93]/40 bg-[#FF5C93]/14 px-3.5 text-xs font-semibold text-[#ffb3cd] hover:bg-[#FF5C93]/24 xl:hidden"
+            >
+              <ChatCircleDots
+                size={15}
+                weight="fill"
+                className="text-[#FF5C93]"
+              />
+              <span>Chat ({participants.length})</span>
+              {mobileChatBadge > 0 && (
+                <span className="inline-flex h-4 min-w-[16px] items-center justify-center rounded-full bg-[#FF5C93] px-1 text-[10px] font-bold text-[#16050c]">
+                  {mobileChatBadge}
+                </span>
+              )}
+            </button>
+
             <button
               type="button"
               onClick={switchToSolo}
@@ -896,6 +974,38 @@ export function WatchPartyRoom({
               </div>
             )}
 
+            {/* Compact Mobile Quick-Access Party & Chat Bar below controls (keeps video visible when sheet opens) */}
+            <button
+              type="button"
+              onClick={() => setMobileChatOpen(true)}
+              className="glass-panel btn-tactile flex w-full items-center justify-between gap-3 rounded-2xl px-4 py-3 text-left xl:hidden"
+            >
+              <div className="flex min-w-0 items-center gap-3">
+                <span className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#FF5C93]/18 text-[#FF5C93]">
+                  <ChatCircleDots size={19} weight="fill" />
+                </span>
+                <div className="min-w-0">
+                  <p className="flex items-center gap-1.5 text-xs font-semibold text-white">
+                    <span>Party Chat</span>
+                    <span className="inline-flex items-center gap-1 text-[11px] font-normal text-white/60">
+                      <UsersThree size={12} weight="fill" />
+                      {participants.length} online
+                    </span>
+                  </p>
+                  <p className="truncate text-[11px] text-white/60">
+                    {pendingRequestCount > 0
+                      ? `${pendingRequestCount} control request waiting for your approval`
+                      : latestMessage
+                        ? `${latestMessage.displayName}: ${latestMessage.body}`
+                        : "Tap to message friends or manage admins while watching"}
+                  </p>
+                </div>
+              </div>
+              <span className="shrink-0 rounded-full bg-white px-3 py-1.5 text-[11px] font-bold text-[#07070b]">
+                {mobileChatBadge > 0 ? `Open (${mobileChatBadge})` : "Open"}
+              </span>
+            </button>
+
             {/* Series Episode Switcher (Host & Admins only) */}
             {party.mediaType === "tv" && canControl && (
               <div className="glass-panel space-y-4 rounded-3xl p-5 sm:p-6">
@@ -980,7 +1090,14 @@ export function WatchPartyRoom({
                         : party.backdropPath
                           ? `https://image.tmdb.org/t/p/w500${party.backdropPath}`
                           : null;
-                      return (
+                      const pendingRequestCount = isHost
+    ? participants.filter((p) => p.controlRequested && !p.isAdmin && !p.isHost)
+        .length
+    : 0;
+  const mobileChatBadge = unreadCount + pendingRequestCount;
+  const latestMessage = messages[messages.length - 1] ?? null;
+
+  return (
                         <button
                           key={ep.episodeNumber}
                           type="button"
@@ -1041,11 +1158,54 @@ export function WatchPartyRoom({
             currentClientId={sessionId || profile.clientId}
             partyStarted={party.started}
             isHost={isHost}
+            variant="sidebar"
             onManagePermission={managePermission}
             onSendMessage={sendChatMessage}
           />
         </div>
       </div>
+
+      {/* Floating 1-Tap Mobile Chat Launcher above the bottom glass dock */}
+      {!mobileChatOpen && (
+        <button
+          type="button"
+          onClick={() => setMobileChatOpen(true)}
+          aria-label="Open party chat"
+          className={`glass-pill btn-tactile fixed bottom-[calc(5.25rem+env(safe-area-inset-bottom))] right-4 z-40 inline-flex h-12 items-center gap-2 rounded-full border-[#FF5C93]/45 bg-[#1a1124]/88 pl-3.5 pr-4 text-xs font-bold text-white shadow-[0_12px_32px_rgba(0,0,0,0.6)] xl:hidden ${
+            mobileChatBadge > 0 ? "sync-pulse" : ""
+          }`}
+        >
+          <ChatCircleDots size={20} weight="fill" className="text-[#FF5C93]" />
+          <span>Chat</span>
+          {mobileChatBadge > 0 && (
+            <span className="inline-flex h-5 min-w-[20px] items-center justify-center rounded-full bg-[#FF5C93] px-1.5 text-[11px] font-extrabold text-[#16050c]">
+              {mobileChatBadge}
+            </span>
+          )}
+        </button>
+      )}
+
+      {/* Half-Height Frosted Mobile Chat Sheet (keeps the video visible at the top half!) */}
+      {mobileChatOpen && (
+        <div
+          role="dialog"
+          aria-modal="false"
+          aria-label="Party chat"
+          className="sheet-enter fixed inset-x-0 bottom-0 z-50 xl:hidden"
+        >
+          <PartyChatPanel
+            participants={participants}
+            messages={messages}
+            currentClientId={sessionId || profile.clientId}
+            partyStarted={party.started}
+            isHost={isHost}
+            variant="sheet"
+            onCloseSheet={() => setMobileChatOpen(false)}
+            onManagePermission={managePermission}
+            onSendMessage={sendChatMessage}
+          />
+        </div>
+      )}
     </AppShell>
   );
 }

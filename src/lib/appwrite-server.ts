@@ -30,7 +30,7 @@ declare global {
   var __contigoAppwriteDb: TablesDB | undefined;
 }
 
-const PRESENCE_TTL_MS = 60_000;
+const PRESENCE_TTL_MS = 120_000;
 
 export function makeAppwriteDocId(
   prefix: string,
@@ -581,7 +581,8 @@ export async function appwriteUpdatePartyState(input: {
     participants = await listActiveParticipants(code);
     systemNote = "started playback for everyone";
   } else if (!currentParty.started && input.action === "play") {
-    if (input.clientId && participantRowId) {
+    const alreadyReady = Boolean(actorRow?.ready_to_play);
+    if (input.clientId && participantRowId && !alreadyReady) {
       const isHost = currentParty.hostClientId === input.clientId;
       await db.upsertRow<Models.DefaultRow>({
         databaseId,
@@ -622,6 +623,14 @@ export async function appwriteUpdatePartyState(input: {
         gate.total > 1
           ? `pressed Play (${gate.readyCount}/${gate.total}). Starting together!`
           : "started playback";
+    } else if (alreadyReady) {
+      // Idempotent guard: ignore repeated ready taps so we never spam chat or waste DB writes.
+      return {
+        party: currentParty,
+        participants,
+        systemMessage: null,
+        serverNowMs,
+      };
     } else {
       const updated = await db.updateRow<Models.DefaultRow>({
         databaseId,
@@ -857,11 +866,28 @@ export async function appwriteHeartbeatPresence(input: {
   code: string;
   clientId: string;
   displayName: string;
+  announce: boolean;
 }): Promise<{ notFound?: boolean; participants?: PartyParticipant[] }> {
   const db = getAppwriteTablesDb();
   const databaseId = getAppwriteDatabaseId();
   const code = normalizeRoomCode(input.code);
   const rowId = makeAppwriteDocId("pp", code, input.clientId);
+
+  // Fast keepalive path: 1 single DB write instead of 4 DB round-trips (Realtime handles member sync).
+  if (!input.announce) {
+    try {
+      await db.updateRow<Models.DefaultRow>({
+        databaseId,
+        tableId: APPWRITE_COLLECTIONS.participants,
+        rowId,
+        data: { last_seen_ms: Date.now() },
+      });
+      return {};
+    } catch (err) {
+      if (!isNotFound(err)) throw err;
+      // Row expired or was never inserted yet: fall through to full join upsert.
+    }
+  }
 
   let partyRow: Models.DefaultRow;
   let existing: Models.DefaultRow | null = null;

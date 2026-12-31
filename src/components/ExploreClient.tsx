@@ -21,6 +21,10 @@ import {
   loadTabSessionId,
   type LocalProfile,
 } from "@/lib/client-id";
+import {
+  readLocalFavorites,
+  toggleLocalFavoriteItem,
+} from "@/lib/local-library";
 import type {
   FavoriteItem,
   GenreItem,
@@ -95,14 +99,8 @@ export function ExploreClient({
   ]);
 
   useEffect(() => {
-    const profile = loadLocalProfile();
-    fetch(`/api/favorites?clientId=${encodeURIComponent(profile.clientId)}`)
-      .then((r) => r.json())
-      .then((d) => {
-        const list = (d.items ?? []) as FavoriteItem[];
-        setFavorites(new Set(list.map((f) => `${f.mediaType}:${f.tmdbId}`)));
-      })
-      .catch(() => {});
+    const list = readLocalFavorites();
+    setFavorites(new Set(list.map((f) => `${f.mediaType}:${f.tmdbId}`)));
   }, []);
 
   const loadNextPage = useCallback(async () => {
@@ -236,8 +234,9 @@ export function ExploreClient({
 
   async function toggleFavorite(item: MediaItem) {
     const profile = loadLocalProfile();
-    const key = `${item.mediaType}:${item.id}`;
-    const res = await fetch("/api/favorites", {
+    const { items: nextFavs } = toggleLocalFavoriteItem(item);
+    setFavorites(new Set(nextFavs.map((f) => `${f.mediaType}:${f.tmdbId}`)));
+    fetch("/api/favorites", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
@@ -250,15 +249,7 @@ export function ExploreClient({
         voteAverage: item.voteAverage,
         releaseYear: item.releaseYear,
       }),
-    });
-    if (!res.ok) return;
-    const data = await res.json();
-    setFavorites((prev) => {
-      const next = new Set(prev);
-      if (data.favorited) next.add(key);
-      else next.delete(key);
-      return next;
-    });
+    }).catch(() => {});
   }
 
   const activeProvider = providers.find((p) => p.id === providerId);

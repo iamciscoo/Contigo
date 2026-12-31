@@ -266,15 +266,24 @@ export async function pgUpdatePartyState(input: {
     broadcastActorId = undefined;
     systemNote = "started playback for everyone";
   } else if (!currentParty.started && input.action === "play") {
+    let alreadyReady = false;
     if (input.clientId) {
-      const isHost = currentParty.hostClientId === input.clientId;
-      await pool.query(
-        `INSERT INTO public.party_participants (party_code, client_id, display_name, is_host, is_admin, control_requested, ready_to_play, last_seen_at)
-         VALUES ($1, $2, $3, $4, $4, false, true, now())
-         ON CONFLICT (party_code, client_id)
-         DO UPDATE SET display_name = excluded.display_name, ready_to_play = true, last_seen_at = now()`,
-        [code, input.clientId, input.displayName, isHost]
+      const prevMember = await pool.query(
+        "SELECT ready_to_play FROM public.party_participants WHERE party_code = $1 AND client_id = $2",
+        [code, input.clientId]
       );
+      alreadyReady = Boolean(prevMember.rows[0]?.ready_to_play);
+
+      if (!alreadyReady) {
+        const isHost = currentParty.hostClientId === input.clientId;
+        await pool.query(
+          `INSERT INTO public.party_participants (party_code, client_id, display_name, is_host, is_admin, control_requested, ready_to_play, last_seen_at)
+           VALUES ($1, $2, $3, $4, $4, false, true, now())
+           ON CONFLICT (party_code, client_id)
+           DO UPDATE SET display_name = excluded.display_name, ready_to_play = true, last_seen_at = now()`,
+          [code, input.clientId, input.displayName, isHost]
+        );
+      }
     }
 
     participants = await getActiveParticipants(code);
@@ -295,6 +304,13 @@ export async function pgUpdatePartyState(input: {
         gate.total > 1
           ? `pressed Play (${gate.readyCount}/${gate.total}). Starting together!`
           : "started playback";
+    } else if (alreadyReady) {
+      return {
+        party: currentParty,
+        participants,
+        systemMessage: null,
+        serverNowMs,
+      };
     } else {
       const res = await pool.query(
         `UPDATE public.parties
@@ -521,6 +537,16 @@ export async function pgHeartbeatPresence(input: {
 }): Promise<{ notFound?: boolean; participants?: PartyParticipant[] }> {
   const code = normalizeRoomCode(input.code);
   const pool = getPool();
+  if (!input.announce) {
+    const upd = await pool.query(
+      "UPDATE public.party_participants SET last_seen_at = now() WHERE party_code = $1 AND client_id = $2",
+      [code, input.clientId]
+    );
+    if (upd.rowCount && upd.rowCount > 0) {
+      return {};
+    }
+  }
+
   const partyRes = await pool.query(
     "SELECT host_client_id FROM public.parties WHERE code = $1",
     [code]

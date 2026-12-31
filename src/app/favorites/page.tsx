@@ -11,6 +11,11 @@ import {
   loadTabSessionId,
   type LocalProfile,
 } from "@/lib/client-id";
+import {
+  readLocalFavorites,
+  toggleLocalFavoriteItem,
+  writeLocalFavorites,
+} from "@/lib/local-library";
 import type { FavoriteItem, MediaItem } from "@/lib/types";
 
 export default function FavoritesPage() {
@@ -21,10 +26,20 @@ export default function FavoritesPage() {
   const [pendingItem, setPendingItem] = useState<MediaItem | null>(null);
 
   useEffect(() => {
+    const local = readLocalFavorites();
+    if (local.length > 0) {
+      setItems(local);
+      setLoading(false);
+      return;
+    }
     const profile = loadLocalProfile();
     fetch(`/api/favorites?clientId=${encodeURIComponent(profile.clientId)}`)
       .then((r) => r.json())
-      .then((d) => setItems(d.items ?? []))
+      .then((d) => {
+        const fetched = (d.items ?? []) as FavoriteItem[];
+        if (fetched.length > 0) writeLocalFavorites(fetched);
+        setItems(fetched);
+      })
       .finally(() => setLoading(false));
   }, []);
 
@@ -62,7 +77,9 @@ export default function FavoritesPage() {
 
   async function removeFavorite(item: MediaItem) {
     const profile = loadLocalProfile();
-    await fetch("/api/favorites", {
+    const { items: nextItems } = toggleLocalFavoriteItem(item);
+    setItems(nextItems);
+    fetch("/api/favorites", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
@@ -71,12 +88,7 @@ export default function FavoritesPage() {
         tmdbId: item.id,
         title: item.title,
       }),
-    });
-    setItems((prev) =>
-      prev.filter(
-        (f) => !(f.mediaType === item.mediaType && f.tmdbId === item.id)
-      )
-    );
+    }).catch(() => {});
   }
 
   return (

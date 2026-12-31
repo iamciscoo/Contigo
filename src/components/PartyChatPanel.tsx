@@ -1,7 +1,14 @@
 "use client";
 
-import { useEffect, useRef, useState, type FormEvent } from "react";
 import {
+  useEffect,
+  useRef,
+  useState,
+  type FormEvent,
+  type PointerEvent as ReactPointerEvent,
+} from "react";
+import {
+  ChatCircleDots,
   Check,
   CheckCircle,
   Circle,
@@ -24,6 +31,8 @@ interface PartyChatPanelProps {
   currentClientId: string;
   partyStarted: boolean;
   isHost: boolean;
+  variant?: "sidebar" | "sheet";
+  onCloseSheet?: () => void;
   onManagePermission: (
     action: PartyPermissionAction,
     targetClientId?: string
@@ -37,13 +46,17 @@ export function PartyChatPanel({
   currentClientId,
   partyStarted,
   isHost,
+  variant = "sidebar",
+  onCloseSheet,
   onManagePermission,
   onSendMessage,
 }: PartyChatPanelProps) {
   const [draft, setDraft] = useState("");
   const [sending, setSending] = useState(false);
   const [busyMemberId, setBusyMemberId] = useState<string | null>(null);
+  const [dragY, setDragY] = useState(0);
   const scrollAreaRef = useRef<HTMLDivElement>(null);
+  const dragStartRef = useRef<{ y: number; time: number } | null>(null);
 
   // Scroll ONLY the internal chat feed (never scrollIntoView, which hijacks window.scrollY on page load).
   useEffect(() => {
@@ -78,24 +91,104 @@ export function PartyChatPanel({
     }
   }
 
+  function onHandlePointerDown(e: ReactPointerEvent<HTMLDivElement>) {
+    if (variant !== "sheet" || !onCloseSheet) return;
+    dragStartRef.current = { y: e.clientY, time: performance.now() };
+    try {
+      e.currentTarget.setPointerCapture(e.pointerId);
+    } catch {
+      // Ignore synthetic capture failures.
+    }
+  }
+
+  function onHandlePointerMove(e: ReactPointerEvent<HTMLDivElement>) {
+    if (!dragStartRef.current) return;
+    const dy = Math.max(0, e.clientY - dragStartRef.current.y);
+    setDragY(dy);
+  }
+
+  function onHandlePointerUp(e: ReactPointerEvent<HTMLDivElement>) {
+    if (!dragStartRef.current) return;
+    const dy = Math.max(0, e.clientY - dragStartRef.current.y);
+    const elapsed = Math.max(1, performance.now() - dragStartRef.current.time);
+    dragStartRef.current = null;
+    const velocity = dy / elapsed;
+    setDragY(0);
+    if ((dy >= 80 || velocity >= 0.35) && onCloseSheet) {
+      onCloseSheet();
+    }
+  }
+
   const pendingRequests = participants.filter(
     (p) => p.controlRequested && !p.isAdmin && !p.isHost
   );
 
+  const isSheet = variant === "sheet";
+
   return (
-    <aside className="glass-panel flex h-[500px] flex-col overflow-hidden rounded-3xl xl:sticky xl:top-[96px] xl:h-[min(720px,calc(100dvh-124px))] xl:min-h-[580px]">
-      <div className="border-b border-white/[0.08] p-5">
-        <div className="flex items-center justify-between">
+    <aside
+      style={
+        isSheet && dragY > 0
+          ? { transform: `translateY(${dragY}px)`, transition: "none" }
+          : undefined
+      }
+      className={
+        isSheet
+          ? "glass-panel flex h-[58dvh] max-h-[560px] w-full flex-col overflow-hidden rounded-t-[28px] border-x-0 border-b-0 border-t border-white/18 bg-[#120e1e]/92 shadow-[0_-18px_48px_rgba(0,0,0,0.68)] transition-transform duration-200 ease-[var(--ease-drawer)]"
+          : "glass-panel hidden h-[500px] flex-col overflow-hidden rounded-3xl xl:sticky xl:top-[96px] xl:flex xl:h-[min(720px,calc(100dvh-124px))] xl:min-h-[580px]"
+      }
+    >
+      {isSheet && (
+        <div
+          onPointerDown={onHandlePointerDown}
+          onPointerMove={onHandlePointerMove}
+          onPointerUp={onHandlePointerUp}
+          onPointerCancel={onHandlePointerUp}
+          className="flex cursor-grab touch-none justify-center pb-1 pt-2.5 active:cursor-grabbing"
+        >
+          <span className="h-1.5 w-11 rounded-full bg-white/28" />
+        </div>
+      )}
+
+      <div
+        className={`border-b border-white/[0.08] ${
+          isSheet ? "px-4 pb-3.5 pt-2" : "p-5"
+        }`}
+      >
+        <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-2">
-            <UsersThree size={17} weight="fill" className="text-[#FF5C93]" />
+            {isSheet ? (
+              <ChatCircleDots
+                size={18}
+                weight="fill"
+                className="text-[#FF5C93]"
+              />
+            ) : (
+              <UsersThree size={17} weight="fill" className="text-[#FF5C93]" />
+            )}
             <h2 className="text-sm font-semibold text-white">
-              In This Party ({participants.length})
+              {isSheet
+                ? `Party Chat (${participants.length})`
+                : `In This Party (${participants.length})`}
             </h2>
           </div>
-          <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-[#FF5C93]">
-            <span className="h-1.5 w-1.5 rounded-full bg-[#FF5C93]" />
-            Live
-          </span>
+
+          <div className="flex items-center gap-2.5">
+            <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-[#FF5C93]">
+              <span className="h-1.5 w-1.5 rounded-full bg-[#FF5C93]" />
+              Live
+            </span>
+            {isSheet && onCloseSheet && (
+              <button
+                type="button"
+                onClick={onCloseSheet}
+                aria-label="Close party chat"
+                className="btn-tactile inline-flex h-8 w-8 items-center justify-center rounded-full bg-white/10 text-white/80 hover:bg-white/18 hover:text-white"
+              >
+                <X size={15} weight="bold" />
+              </button>
+            )}
+          </div>
         </div>
 
         {/* Pending admin permission requests surfaced cleanly to the Host */}
@@ -138,14 +231,20 @@ export function PartyChatPanel({
           </div>
         )}
 
-        <div className="mt-3.5 flex flex-wrap gap-2">
+        <div
+          className={`mt-3 flex gap-2 ${
+            isSheet
+              ? "no-scrollbar touch-rail flex-nowrap overflow-x-auto pb-0.5"
+              : "flex-wrap"
+          }`}
+        >
           {participants.map((p) => {
             const isMe = p.clientId === currentClientId;
             const canToggleRole = isHost && !p.isHost && !isMe;
             return (
               <span
                 key={p.clientId}
-                className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-medium ${
+                className={`inline-flex shrink-0 items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-medium ${
                   !partyStarted && p.readyToPlay
                     ? "border border-[#FF5C93]/45 bg-[#FF5C93]/15 text-[#ffb3cd]"
                     : isMe
@@ -217,7 +316,7 @@ export function PartyChatPanel({
 
       <div
         ref={scrollAreaRef}
-        className="flex-1 space-y-3 overflow-y-auto p-4"
+        className="flex-1 space-y-2.5 overflow-y-auto p-4"
       >
         {messages.length === 0 ? (
           <p className="py-8 text-center text-xs text-white/45">
@@ -265,7 +364,9 @@ export function PartyChatPanel({
 
       <form
         onSubmit={handleSubmit}
-        className="flex items-center gap-2.5 border-t border-white/[0.08] bg-black/30 p-3.5"
+        className={`flex items-center gap-2.5 border-t border-white/[0.08] bg-black/35 p-3.5 ${
+          isSheet ? "pb-[max(0.875rem,env(safe-area-inset-bottom))]" : ""
+        }`}
       >
         <input
           type="text"
@@ -274,13 +375,13 @@ export function PartyChatPanel({
           maxLength={500}
           placeholder="Message the party..."
           aria-label="Send chat message"
-          className="h-10 min-w-0 flex-1 rounded-full border border-white/10 bg-white/[0.06] px-4 text-base text-white placeholder:text-white/45 focus:border-white/35 focus:outline-none sm:text-xs"
+          className="h-11 min-w-0 flex-1 rounded-full border border-white/15 bg-white/[0.08] px-4 text-base text-white placeholder:text-white/45 focus:border-[#FF5C93]/70 focus:outline-none sm:h-10 sm:text-xs"
         />
         <button
           type="submit"
           disabled={!draft.trim() || sending}
           aria-label="Send"
-          className="btn-tactile inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-white text-[#07070b] hover:bg-white/90 disabled:opacity-40"
+          className="btn-tactile inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-white text-[#07070b] hover:bg-white/90 disabled:opacity-40 sm:h-10 sm:w-10"
         >
           <PaperPlaneRight size={16} weight="fill" />
         </button>

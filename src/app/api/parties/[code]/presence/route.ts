@@ -52,7 +52,7 @@ export async function POST(
       );
     }
     return NextResponse.json({
-      participants: result.participants ?? [],
+      ...(result.participants ? { participants: result.participants } : {}),
       serverNowMs: Date.now(),
     });
   } catch (error) {

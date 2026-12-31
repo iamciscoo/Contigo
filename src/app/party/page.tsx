@@ -252,7 +252,7 @@ export default function WatchPartyHubPage() {
                 Enter the 6-character code shared by your friend to join their
                 private room.
               </p>
-              <div className="mt-5 flex flex-col gap-2.5 sm:flex-row">
+              <div className="mt-5 flex flex-col gap-3 sm:flex-row">
                 <input
                   type="text"
                   value={joinCode}
@@ -260,11 +260,11 @@ export default function WatchPartyHubPage() {
                   placeholder="e.g. K7M9XP"
                   maxLength={12}
                   aria-label="Room code"
-                  className="h-11 min-w-0 flex-1 rounded-full border border-[#302741] bg-[#14101e]/90 px-4 font-mono text-base uppercase tracking-widest text-white placeholder:tracking-normal placeholder:text-white/40 focus:border-[#FF5C93]/60 focus:outline-none sm:px-5 sm:text-sm"
+                  className="h-[52px] w-full min-w-0 rounded-full border border-[#302741] bg-[#14101e]/95 px-5 font-mono text-lg font-semibold uppercase tracking-[0.2em] text-white placeholder:font-normal placeholder:tracking-normal placeholder:text-white/40 focus:border-[#FF5C93] focus:outline-none sm:h-12 sm:flex-1 sm:text-base"
                 />
                 <button
                   type="submit"
-                  className="btn-tactile inline-flex h-11 shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-full bg-white px-6 text-xs font-bold text-[#07070b] hover:bg-white/90"
+                  className="btn-tactile inline-flex h-12 w-full shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-full bg-white px-6 text-sm font-bold text-[#07070b] hover:bg-white/90 sm:w-auto sm:text-xs"
                 >
                   <span>Join Room</span>
                   <ArrowRight size={15} weight="bold" />

@@ -35,6 +35,13 @@ import {
   type LocalProfile,
 } from "@/lib/client-id";
 import { ensureGsapRegistered, gsap, ScrollTrigger } from "@/lib/gsap";
+import {
+  readLocalFavorites,
+  readLocalProgress,
+  toggleLocalFavoriteItem,
+  writeLocalFavorites,
+  writeLocalProgress,
+} from "@/lib/local-library";
 import { formatClock } from "@/lib/sync";
 import { genreNamesFromIds } from "@/lib/tmdb-shared";
 import {
@@ -147,22 +154,64 @@ export function HomeClient({ catalog }: { catalog: HomeCatalog }) {
   }, [slideCount, heroPaused]);
 
   useEffect(() => {
-    const profile = loadLocalProfile();
-    fetch(`/api/progress?clientId=${encodeURIComponent(profile.clientId)}`)
-      .then((r) => r.json())
-      .then((d) => {
-        setProgress(d.items ?? []);
-        requestAnimationFrame(() => ScrollTrigger.refresh());
-      })
-      .catch(() => {});
+    const localProgress = readLocalProgress();
+    const localFavorites = readLocalFavorites();
+    if (localProgress.length > 0) {
+      setProgress(localProgress);
+      requestAnimationFrame(() => ScrollTrigger.refresh());
+    }
+    if (localFavorites.length > 0) {
+      setFavorites(
+        new Set(localFavorites.map((f) => `${f.mediaType}:${f.tmdbId}`))
+      );
+    }
 
-    fetch(`/api/favorites?clientId=${encodeURIComponent(profile.clientId)}`)
-      .then((r) => r.json())
-      .then((d) => {
-        const items = (d.items ?? []) as FavoriteItem[];
-        setFavorites(new Set(items.map((f) => `${f.mediaType}:${f.tmdbId}`)));
-      })
-      .catch(() => {});
+    // Only hydrate from the server once per browser session when local cache is empty.
+    const syncedFlag = "contigo.libSynced.v1";
+    let alreadySynced = false;
+    try {
+      alreadySynced = window.sessionStorage.getItem(syncedFlag) === "1";
+    } catch {
+      alreadySynced = false;
+    }
+    if (alreadySynced || (localProgress.length > 0 && localFavorites.length > 0)) {
+      return;
+    }
+    try {
+      window.sessionStorage.setItem(syncedFlag, "1");
+    } catch {
+      // Ignore storage errors.
+    }
+
+    const profile = loadLocalProfile();
+    if (localProgress.length === 0) {
+      fetch(`/api/progress?clientId=${encodeURIComponent(profile.clientId)}`)
+        .then((r) => r.json())
+        .then((d) => {
+          const items = (d.items ?? []) as WatchProgressItem[];
+          if (items.length > 0) {
+            writeLocalProgress(items);
+            setProgress(items);
+            requestAnimationFrame(() => ScrollTrigger.refresh());
+          }
+        })
+        .catch(() => {});
+    }
+
+    if (localFavorites.length === 0) {
+      fetch(`/api/favorites?clientId=${encodeURIComponent(profile.clientId)}`)
+        .then((r) => r.json())
+        .then((d) => {
+          const items = (d.items ?? []) as FavoriteItem[];
+          if (items.length > 0) {
+            writeLocalFavorites(items);
+            setFavorites(
+              new Set(items.map((f) => `${f.mediaType}:${f.tmdbId}`))
+            );
+          }
+        })
+        .catch(() => {});
+    }
   }, []);
 
   function handleHeroPointerDown(e: ReactPointerEvent<HTMLElement>) {
@@ -315,7 +364,7 @@ export function HomeClient({ catalog }: { catalog: HomeCatalog }) {
           loadMoreFeed();
         }
       },
-      { rootMargin: "520px 0px" }
+      { rootMargin: "260px 0px" }
     );
     observer.observe(node);
     return () => observer.disconnect();
@@ -380,8 +429,9 @@ export function HomeClient({ catalog }: { catalog: HomeCatalog }) {
 
   async function toggleFavorite(item: MediaItem) {
     const profile = loadLocalProfile();
-    const key = `${item.mediaType}:${item.id}`;
-    const res = await fetch("/api/favorites", {
+    const { items } = toggleLocalFavoriteItem(item);
+    setFavorites(new Set(items.map((f) => `${f.mediaType}:${f.tmdbId}`)));
+    fetch("/api/favorites", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
@@ -394,15 +444,7 @@ export function HomeClient({ catalog }: { catalog: HomeCatalog }) {
         voteAverage: item.voteAverage,
         releaseYear: item.releaseYear,
       }),
-    });
-    if (!res.ok) return;
-    const data = await res.json();
-    setFavorites((prev) => {
-      const next = new Set(prev);
-      if (data.favorited) next.add(key);
-      else next.delete(key);
-      return next;
-    });
+    }).catch(() => {});
   }
 
   const heroBackdrop = activeHero?.backdropPath

@@ -12,6 +12,7 @@ import {
   loadTabSessionId,
   type LocalProfile,
 } from "@/lib/client-id";
+import { readLocalProgress, writeLocalProgress } from "@/lib/local-library";
 import { formatClock } from "@/lib/sync";
 import type { WatchProgressItem } from "@/lib/types";
 
@@ -22,10 +23,20 @@ export default function ContinueWatchingPage() {
   const [pendingItem, setPendingItem] = useState<WatchProgressItem | null>(null);
 
   useEffect(() => {
+    const local = readLocalProgress();
+    if (local.length > 0) {
+      setItems(local);
+      setLoading(false);
+      return;
+    }
     const profile = loadLocalProfile();
     fetch(`/api/progress?clientId=${encodeURIComponent(profile.clientId)}`)
       .then((r) => r.json())
-      .then((d) => setItems(d.items ?? []))
+      .then((d) => {
+        const fetched = (d.items ?? []) as WatchProgressItem[];
+        if (fetched.length > 0) writeLocalProgress(fetched);
+        setItems(fetched);
+      })
       .finally(() => setLoading(false));
   }, []);
 

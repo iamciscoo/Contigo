@@ -17,6 +17,7 @@ import {
   PROFILE_UPDATED_EVENT,
   type LocalProfile,
 } from "./client-id";
+import { saveLocalProgressItem } from "./local-library";
 import { getSupabaseBrowserClient } from "./supabase";
 import {
   canControlRoom,
@@ -134,6 +135,8 @@ export function usePartySync(
   const partyRef = useRef<PartyState | null>(party);
   const participantsRef = useRef<PartyParticipant[]>(participants);
   const canControlRef = useRef(false);
+  const amIReadyRef = useRef(false);
+  const readyPendingRef = useRef(false);
   const localRef = useRef({
     isPlaying: false,
     currentTime: initialSnapshot
@@ -382,7 +385,7 @@ export function usePartySync(
     }
   }, [fetchSnapshot, initialSnapshot]);
 
-  // Presence heartbeat (25s interval with 60s server TTL to reduce network chatter).
+  // Presence heartbeat (60s interval, 120s server TTL, paused while tab is hidden to save Appwrite quota).
   useEffect(() => {
     if (!sessionId) return;
     let active = true;
@@ -426,9 +429,41 @@ export function usePartySync(
     };
 
     sendHeartbeat(true);
-    const interval = setInterval(() => sendHeartbeat(false), 25_000);
+    const interval = setInterval(() => {
+      if (document.visibilityState === "visible") {
+        sendHeartbeat(false);
+      }
+    }, 60_000);
+
+    const onVisibilityChange = () => {
+      if (document.visibilityState === "visible") {
+        sendHeartbeat(false);
+      }
+    };
+    document.addEventListener("visibilitychange", onVisibilityChange);
 
     const leave = () => {
+      const currentParty = partyRef.current;
+      const pos = localRef.current.currentTime;
+      if (currentParty?.started && pos >= 5 && profileRef.current.clientId) {
+        fetch("/api/progress", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          keepalive: true,
+          body: JSON.stringify({
+            clientId: profileRef.current.clientId,
+            mediaType: currentParty.mediaType,
+            tmdbId: currentParty.tmdbId,
+            title: currentParty.title,
+            backdropPath: currentParty.backdropPath,
+            posterPath: currentParty.posterPath,
+            season: currentParty.season,
+            episode: currentParty.episode,
+            positionSec: pos,
+            durationSec: localRef.current.duration,
+          }),
+        }).catch(() => {});
+      }
       fetch(
         `/api/parties/${encodeURIComponent(code)}/presence?clientId=${encodeURIComponent(sessionId)}`,
         { method: "DELETE", keepalive: true }
@@ -439,6 +474,7 @@ export function usePartySync(
     return () => {
       active = false;
       clearInterval(interval);
+      document.removeEventListener("visibilitychange", onVisibilityChange);
       window.removeEventListener("pagehide", leave);
       leave();
     };
@@ -495,7 +531,7 @@ export function usePartySync(
               );
               const cid = String(payload.client_id ?? "");
               setParticipants((prev) => {
-                const cutoff = Date.now() - 60_000;
+                const cutoff = Date.now() - 120_000;
                 const filtered = prev.filter(
                   (p) =>
                     p.clientId !== cid && Date.parse(p.lastSeenAt) > cutoff
@@ -973,7 +1009,14 @@ export function usePartySync(
           });
           localRef.current.isPlaying = false;
           setLocalIsPlaying(false);
-          sendPlaybackAction("play", currentParty.positionSec, false);
+          if (!amIReadyRef.current && !readyPendingRef.current) {
+            readyPendingRef.current = true;
+            sendPlaybackAction("play", currentParty.positionSec, false).finally(
+              () => {
+                readyPendingRef.current = false;
+              }
+            );
+          }
           return;
         }
 
@@ -1089,18 +1132,10 @@ export function usePartySync(
         }
 
         const currentPos = parsed.time ?? 0;
-        if (
-          localRef.current.isPlaying &&
-          now - lastProgressSavedRef.current.atMs > 20_000 &&
-          Math.abs(currentPos - lastProgressSavedRef.current.posSec) >= 5 &&
-          profileRef.current.clientId
-        ) {
-          lastProgressSavedRef.current = { atMs: now, posSec: currentPos };
-          fetch("/api/progress", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({
-              clientId: profileRef.current.clientId,
+        if (localRef.current.isPlaying && currentPos >= 5) {
+          // Keep Continue Watching instant in localStorage every ~10s at zero server cost.
+          if (Math.abs(currentPos - lastProgressSavedRef.current.posSec) >= 10) {
+            saveLocalProgressItem({
               mediaType: currentParty.mediaType,
               tmdbId: currentParty.tmdbId,
               title: currentParty.title,
@@ -1110,8 +1145,32 @@ export function usePartySync(
               episode: currentParty.episode,
               positionSec: currentPos,
               durationSec: localRef.current.duration,
-            }),
-          }).catch(() => {});
+            });
+          }
+          // Backup to Appwrite/Postgres at most once every 3 minutes (plus on pause/pagehide).
+          if (
+            now - lastProgressSavedRef.current.atMs > 180_000 &&
+            Math.abs(currentPos - lastProgressSavedRef.current.posSec) >= 10 &&
+            profileRef.current.clientId
+          ) {
+            lastProgressSavedRef.current = { atMs: now, posSec: currentPos };
+            fetch("/api/progress", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({
+                clientId: profileRef.current.clientId,
+                mediaType: currentParty.mediaType,
+                tmdbId: currentParty.tmdbId,
+                title: currentParty.title,
+                backdropPath: currentParty.backdropPath,
+                posterPath: currentParty.posterPath,
+                season: currentParty.season,
+                episode: currentParty.episode,
+                positionSec: currentPos,
+                durationSec: localRef.current.duration,
+              }),
+            }).catch(() => {});
+          }
         }
       }
     }
@@ -1138,6 +1197,10 @@ export function usePartySync(
       ),
     [participants, activeClientId]
   );
+
+  useEffect(() => {
+    amIReadyRef.current = amIReady;
+  }, [amIReady]);
 
   return {
     party,

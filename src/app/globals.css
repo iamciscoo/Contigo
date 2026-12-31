@@ -151,6 +151,18 @@ a,
   }
 }
 
+/* Native-feeling iOS bottom sheet enter for mobile party chat */
+.sheet-enter {
+  transform: translateY(0);
+  transition: transform 280ms var(--ease-drawer);
+}
+
+@starting-style {
+  .sheet-enter {
+    transform: translateY(100%);
+  }
+}
+
 /* Staggered hero content entrance on slide change */
 .hero-stagger {
   opacity: 0;
@@ -399,11 +411,15 @@ a,
   .popover-enter {
     transition: opacity 160ms ease;
   }
+  .sheet-enter {
+    transition: none;
+  }
   .nav-pill-animate {
     transition: opacity 150ms ease;
   }
   @starting-style {
-    .popover-enter {
+    .popover-enter,
+    .sheet-enter {
       transform: none;
     }
   }
