@@ -1,5 +1,5 @@
 import crypto from "node:crypto";
-import { Client, Databases, ID, Query, type Models } from "node-appwrite";
+import { Client, ID, Query, TablesDB, type Models } from "node-appwrite";
 import {
   APPWRITE_COLLECTIONS,
   getAppwriteDatabaseId,
@@ -25,7 +25,7 @@ import type {
 } from "./types";
 
 declare global {
-  var __contigoAppwriteDb: Databases | undefined;
+  var __contigoAppwriteDb: TablesDB | undefined;
 }
 
 const PRESENCE_TTL_MS = 45_000;
@@ -46,7 +46,7 @@ function nextMessageSeq(): number {
   return Date.now() * 1000 + crypto.randomInt(0, 1000);
 }
 
-function getAppwriteDatabases(): Databases {
+function getAppwriteTablesDb(): TablesDB {
   if (!isAppwriteServerConfigured()) {
     throw new Error(
       "Appwrite is not configured. Set NEXT_PUBLIC_APPWRITE_ENDPOINT, NEXT_PUBLIC_APPWRITE_PROJECT_ID, and APPWRITE_API_KEY."
@@ -57,25 +57,23 @@ function getAppwriteDatabases(): Databases {
       .setEndpoint(getAppwriteEndpoint())
       .setProject(getAppwriteProjectId())
       .setKey(process.env.APPWRITE_API_KEY!.trim());
-    globalThis.__contigoAppwriteDb = new Databases(client);
+    globalThis.__contigoAppwriteDb = new TablesDB(client);
   }
   return globalThis.__contigoAppwriteDb;
 }
 
 function isNotFound(err: unknown): boolean {
-  const code = (err as { code?: number })?.code;
-  return code === 404;
+  return (err as { code?: number })?.code === 404;
 }
 
 function isConflict(err: unknown): boolean {
-  const code = (err as { code?: number })?.code;
-  return code === 409;
+  return (err as { code?: number })?.code === 409;
 }
 
 export async function appwriteCheckHealth(): Promise<boolean> {
   if (!isAppwriteServerConfigured()) return false;
   try {
-    await getAppwriteDatabases().get({ databaseId: getAppwriteDatabaseId() });
+    await getAppwriteTablesDb().get({ databaseId: getAppwriteDatabaseId() });
     return true;
   } catch {
     return false;
@@ -83,38 +81,38 @@ export async function appwriteCheckHealth(): Promise<boolean> {
 }
 
 async function listActiveParticipants(code: string): Promise<PartyParticipant[]> {
-  const db = getAppwriteDatabases();
+  const db = getAppwriteTablesDb();
   const databaseId = getAppwriteDatabaseId();
   const cutoff = Date.now() - PRESENCE_TTL_MS;
-  const res = await db.listDocuments({
+  const res = await db.listRows<Models.DefaultRow>({
     databaseId,
-    collectionId: APPWRITE_COLLECTIONS.participants,
+    tableId: APPWRITE_COLLECTIONS.participants,
     queries: [
       Query.equal("party_code", code),
       Query.greaterThan("last_seen_ms", cutoff),
       Query.limit(50),
     ],
   });
-  return res.documents
-    .map((d) => mapAppwriteParticipantDoc(d as Record<string, unknown>))
+  return res.rows
+    .map((r) => mapAppwriteParticipantDoc(r))
     .sort((a, b) => {
       if (a.isHost !== b.isHost) return a.isHost ? -1 : 1;
       return Date.parse(b.lastSeenAt) - Date.parse(a.lastSeenAt);
     });
 }
 
-async function createMessageDoc(
+async function createMessageRow(
   code: string,
   clientId: string,
   displayName: string,
   body: string,
   kind: "chat" | "system"
 ): Promise<PartyMessage> {
-  const db = getAppwriteDatabases();
-  const doc = await db.createDocument({
+  const db = getAppwriteTablesDb();
+  const row = await db.createRow<Models.DefaultRow>({
     databaseId: getAppwriteDatabaseId(),
-    collectionId: APPWRITE_COLLECTIONS.messages,
-    documentId: ID.unique(),
+    tableId: APPWRITE_COLLECTIONS.messages,
+    rowId: ID.unique(),
     data: {
       party_code: code,
       client_id: clientId,
@@ -124,7 +122,7 @@ async function createMessageDoc(
       seq_id: nextMessageSeq(),
     },
   });
-  return mapAppwriteMessageDoc(doc as Record<string, unknown>);
+  return mapAppwriteMessageDoc(row);
 }
 
 export async function appwriteCreateParty(input: {
@@ -139,18 +137,18 @@ export async function appwriteCreateParty(input: {
   clientId: string;
   displayName: string;
 }): Promise<{ party: PartyState; serverNowMs: number }> {
-  const db = getAppwriteDatabases();
+  const db = getAppwriteTablesDb();
   const databaseId = getAppwriteDatabaseId();
   const serverNowMs = Date.now();
 
-  let created: Models.DefaultDocument | null = null;
+  let created: Models.DefaultRow | null = null;
   for (let attempt = 0; attempt < 5; attempt++) {
     const code = generateRoomCode(6);
     try {
-      created = await db.createDocument<Models.DefaultDocument>({
+      created = await db.createRow<Models.DefaultRow>({
         databaseId,
-        collectionId: APPWRITE_COLLECTIONS.parties,
-        documentId: code,
+        tableId: APPWRITE_COLLECTIONS.parties,
+        rowId: code,
         data: {
           code,
           media_type: input.mediaType,
@@ -184,10 +182,10 @@ export async function appwriteCreateParty(input: {
 
   const party = mapAppwritePartyDoc(created);
 
-  await db.upsertDocument({
+  await db.upsertRow<Models.DefaultRow>({
     databaseId,
-    collectionId: APPWRITE_COLLECTIONS.participants,
-    documentId: makeAppwriteDocId("pp", party.code, input.clientId),
+    tableId: APPWRITE_COLLECTIONS.participants,
+    rowId: makeAppwriteDocId("pp", party.code, input.clientId),
     data: {
       party_code: party.code,
       client_id: input.clientId,
@@ -198,7 +196,7 @@ export async function appwriteCreateParty(input: {
     },
   });
 
-  await createMessageDoc(
+  await createMessageRow(
     party.code,
     input.clientId,
     input.displayName,
@@ -215,16 +213,16 @@ export async function appwriteGetPartySnapshot(
   const code = normalizeRoomCode(rawCode);
   if (!code) return null;
 
-  const db = getAppwriteDatabases();
+  const db = getAppwriteTablesDb();
   const databaseId = getAppwriteDatabaseId();
 
-  let partyDoc: Record<string, unknown>;
+  let partyRow: Models.DefaultRow;
   try {
-    partyDoc = (await db.getDocument({
+    partyRow = await db.getRow<Models.DefaultRow>({
       databaseId,
-      collectionId: APPWRITE_COLLECTIONS.parties,
-      documentId: code,
-    })) as Record<string, unknown>;
+      tableId: APPWRITE_COLLECTIONS.parties,
+      rowId: code,
+    });
   } catch (err) {
     if (isNotFound(err)) return null;
     throw err;
@@ -232,9 +230,9 @@ export async function appwriteGetPartySnapshot(
 
   const [participants, msgRes] = await Promise.all([
     listActiveParticipants(code),
-    db.listDocuments({
+    db.listRows<Models.DefaultRow>({
       databaseId,
-      collectionId: APPWRITE_COLLECTIONS.messages,
+      tableId: APPWRITE_COLLECTIONS.messages,
       queries: [
         Query.equal("party_code", code),
         Query.orderDesc("seq_id"),
@@ -243,12 +241,12 @@ export async function appwriteGetPartySnapshot(
     }),
   ]);
 
-  const messages = msgRes.documents
-    .map((d) => mapAppwriteMessageDoc(d as Record<string, unknown>))
+  const messages = msgRes.rows
+    .map((r) => mapAppwriteMessageDoc(r))
     .reverse();
 
   return {
-    party: mapAppwritePartyDoc(partyDoc),
+    party: mapAppwritePartyDoc(partyRow),
     participants,
     messages,
     serverNowMs: Date.now(),
@@ -267,30 +265,30 @@ export async function appwriteUpsertWatchProgress(input: {
   positionSec: number;
   durationSec: number;
 }): Promise<WatchProgressItem> {
-  const db = getAppwriteDatabases();
+  const db = getAppwriteTablesDb();
   const databaseId = getAppwriteDatabaseId();
-  const docId = makeAppwriteDocId(
+  const rowId = makeAppwriteDocId(
     "wp",
     input.clientId,
     input.mediaType,
     input.tmdbId
   );
 
-  let existing: Record<string, unknown> | null = null;
+  let existing: Models.DefaultRow | null = null;
   try {
-    existing = (await db.getDocument({
+    existing = await db.getRow<Models.DefaultRow>({
       databaseId,
-      collectionId: APPWRITE_COLLECTIONS.progress,
-      documentId: docId,
-    })) as Record<string, unknown>;
+      tableId: APPWRITE_COLLECTIONS.progress,
+      rowId,
+    });
   } catch (err) {
     if (!isNotFound(err)) throw err;
   }
 
-  const doc = await db.upsertDocument({
+  const row = await db.upsertRow<Models.DefaultRow>({
     databaseId,
-    collectionId: APPWRITE_COLLECTIONS.progress,
-    documentId: docId,
+    tableId: APPWRITE_COLLECTIONS.progress,
+    rowId,
     data: {
       client_id: input.clientId,
       media_type: input.mediaType,
@@ -313,43 +311,39 @@ export async function appwriteUpsertWatchProgress(input: {
     },
   });
 
-  return mapAppwriteProgressDoc(doc as Record<string, unknown>);
+  return mapAppwriteProgressDoc(row);
 }
 
 export async function appwriteGetWatchProgress(
   clientId: string
 ): Promise<WatchProgressItem[]> {
-  const db = getAppwriteDatabases();
-  const res = await db.listDocuments({
+  const db = getAppwriteTablesDb();
+  const res = await db.listRows<Models.DefaultRow>({
     databaseId: getAppwriteDatabaseId(),
-    collectionId: APPWRITE_COLLECTIONS.progress,
+    tableId: APPWRITE_COLLECTIONS.progress,
     queries: [
       Query.equal("client_id", clientId),
       Query.orderDesc("updated_at_ms"),
       Query.limit(12),
     ],
   });
-  return res.documents.map((d) =>
-    mapAppwriteProgressDoc(d as Record<string, unknown>)
-  );
+  return res.rows.map((r) => mapAppwriteProgressDoc(r));
 }
 
 export async function appwriteGetFavorites(
   clientId: string
 ): Promise<FavoriteItem[]> {
-  const db = getAppwriteDatabases();
-  const res = await db.listDocuments({
+  const db = getAppwriteTablesDb();
+  const res = await db.listRows<Models.DefaultRow>({
     databaseId: getAppwriteDatabaseId(),
-    collectionId: APPWRITE_COLLECTIONS.favorites,
+    tableId: APPWRITE_COLLECTIONS.favorites,
     queries: [
       Query.equal("client_id", clientId),
       Query.orderDesc("created_at_ms"),
       Query.limit(100),
     ],
   });
-  return res.documents.map((d) =>
-    mapAppwriteFavoriteDoc(d as Record<string, unknown>)
-  );
+  return res.rows.map((r) => mapAppwriteFavoriteDoc(r));
 }
 
 export async function appwriteToggleFavorite(input: {
@@ -362,9 +356,9 @@ export async function appwriteToggleFavorite(input: {
   voteAverage: number | null;
   releaseYear: string | null;
 }): Promise<{ favorited: boolean }> {
-  const db = getAppwriteDatabases();
+  const db = getAppwriteTablesDb();
   const databaseId = getAppwriteDatabaseId();
-  const docId = makeAppwriteDocId(
+  const rowId = makeAppwriteDocId(
     "fv",
     input.clientId,
     input.mediaType,
@@ -372,20 +366,20 @@ export async function appwriteToggleFavorite(input: {
   );
 
   try {
-    await db.deleteDocument({
+    await db.deleteRow({
       databaseId,
-      collectionId: APPWRITE_COLLECTIONS.favorites,
-      documentId: docId,
+      tableId: APPWRITE_COLLECTIONS.favorites,
+      rowId,
     });
     return { favorited: false };
   } catch (err) {
     if (!isNotFound(err)) throw err;
   }
 
-  await db.createDocument({
+  await db.createRow<Models.DefaultRow>({
     databaseId,
-    collectionId: APPWRITE_COLLECTIONS.favorites,
-    documentId: docId,
+    tableId: APPWRITE_COLLECTIONS.favorites,
+    rowId,
     data: {
       client_id: input.clientId,
       media_type: input.mediaType,
@@ -426,34 +420,34 @@ export async function appwriteUpdatePartyState(input: {
   systemMessage?: PartyMessage | null;
   serverNowMs: number;
 }> {
-  const db = getAppwriteDatabases();
+  const db = getAppwriteTablesDb();
   const databaseId = getAppwriteDatabaseId();
   const code = normalizeRoomCode(input.code);
   const serverNowMs = Date.now();
 
-  let existingDoc: Record<string, unknown>;
+  let existingRow: Models.DefaultRow;
   try {
-    existingDoc = (await db.getDocument({
+    existingRow = await db.getRow<Models.DefaultRow>({
       databaseId,
-      collectionId: APPWRITE_COLLECTIONS.parties,
-      documentId: code,
-    })) as Record<string, unknown>;
+      tableId: APPWRITE_COLLECTIONS.parties,
+      rowId: code,
+    });
   } catch (err) {
     if (isNotFound(err)) return { notFound: true, serverNowMs };
     throw err;
   }
 
-  const currentParty = mapAppwritePartyDoc(existingDoc);
+  const currentParty = mapAppwritePartyDoc(existingRow);
   let party = currentParty;
   let participants: PartyParticipant[] | undefined;
   let systemNote = "";
 
   if (input.action === "media" && input.media) {
     const m = input.media;
-    const updated = await db.updateDocument({
+    const updated = await db.updateRow<Models.DefaultRow>({
       databaseId,
-      collectionId: APPWRITE_COLLECTIONS.parties,
-      documentId: code,
+      tableId: APPWRITE_COLLECTIONS.parties,
+      rowId: code,
       data: {
         media_type: m.mediaType,
         tmdb_id: m.tmdbId,
@@ -472,22 +466,22 @@ export async function appwriteUpdatePartyState(input: {
         actor_client_id: input.clientId,
       },
     });
-    const allParticipants = await db.listDocuments({
+    const allParticipants = await db.listRows<Models.DefaultRow>({
       databaseId,
-      collectionId: APPWRITE_COLLECTIONS.participants,
+      tableId: APPWRITE_COLLECTIONS.participants,
       queries: [Query.equal("party_code", code), Query.limit(50)],
     });
     await Promise.all(
-      allParticipants.documents.map((doc) =>
-        db.updateDocument({
+      allParticipants.rows.map((row) =>
+        db.updateRow<Models.DefaultRow>({
           databaseId,
-          collectionId: APPWRITE_COLLECTIONS.participants,
-          documentId: doc.$id,
+          tableId: APPWRITE_COLLECTIONS.participants,
+          rowId: row.$id,
           data: { ready_to_play: false },
         })
       )
     );
-    party = mapAppwritePartyDoc(updated as Record<string, unknown>);
+    party = mapAppwritePartyDoc(updated);
     participants = await listActiveParticipants(code);
     systemNote =
       m.mediaType === "tv"
@@ -495,10 +489,10 @@ export async function appwriteUpdatePartyState(input: {
         : `switched to ${m.title}. Press Play together to begin.`;
   } else if (!currentParty.started && input.action === "play") {
     if (input.clientId) {
-      await db.upsertDocument({
+      await db.upsertRow<Models.DefaultRow>({
         databaseId,
-        collectionId: APPWRITE_COLLECTIONS.participants,
-        documentId: makeAppwriteDocId("pp", code, input.clientId),
+        tableId: APPWRITE_COLLECTIONS.participants,
+        rowId: makeAppwriteDocId("pp", code, input.clientId),
         data: {
           party_code: code,
           client_id: input.clientId,
@@ -514,46 +508,45 @@ export async function appwriteUpdatePartyState(input: {
     const gate = evaluateReadyGate(participants);
 
     if (gate.allReady) {
-      const updated = await db.updateDocument({
+      const updated = await db.updateRow<Models.DefaultRow>({
         databaseId,
-        collectionId: APPWRITE_COLLECTIONS.parties,
-        documentId: code,
+        tableId: APPWRITE_COLLECTIONS.parties,
+        rowId: code,
         data: {
           started: true,
           is_playing: true,
           state_updated_at: serverNowMs,
           revision: currentParty.revision + 1,
           updated_by: input.displayName,
-          // Empty actor triggers synchronized start on every client including final clicker.
           actor_client_id: "",
         },
       });
-      party = mapAppwritePartyDoc(updated as Record<string, unknown>);
+      party = mapAppwritePartyDoc(updated);
       systemNote =
         gate.total > 1
           ? `pressed Play (${gate.readyCount}/${gate.total}). Starting together!`
           : "started playback";
     } else {
-      const updated = await db.updateDocument({
+      const updated = await db.updateRow<Models.DefaultRow>({
         databaseId,
-        collectionId: APPWRITE_COLLECTIONS.parties,
-        documentId: code,
+        tableId: APPWRITE_COLLECTIONS.parties,
+        rowId: code,
         data: {
           revision: currentParty.revision + 1,
           updated_by: input.displayName,
           actor_client_id: input.clientId,
         },
       });
-      party = mapAppwritePartyDoc(updated as Record<string, unknown>);
+      party = mapAppwritePartyDoc(updated);
       systemNote = `is ready to play (${gate.readyCount}/${gate.total})`;
     }
   } else if (!currentParty.started && input.action === "unready") {
     if (input.clientId) {
       try {
-        await db.updateDocument({
+        await db.updateRow<Models.DefaultRow>({
           databaseId,
-          collectionId: APPWRITE_COLLECTIONS.participants,
-          documentId: makeAppwriteDocId("pp", code, input.clientId),
+          tableId: APPWRITE_COLLECTIONS.participants,
+          rowId: makeAppwriteDocId("pp", code, input.clientId),
           data: { ready_to_play: false, last_seen_ms: serverNowMs },
         });
       } catch (err) {
@@ -575,10 +568,10 @@ export async function appwriteUpdatePartyState(input: {
           ? false
           : input.isPlaying && currentParty.started;
 
-    const updated = await db.updateDocument({
+    const updated = await db.updateRow<Models.DefaultRow>({
       databaseId,
-      collectionId: APPWRITE_COLLECTIONS.parties,
-      documentId: code,
+      tableId: APPWRITE_COLLECTIONS.parties,
+      rowId: code,
       data: {
         is_playing: nextIsPlaying,
         position_sec: input.positionSec,
@@ -590,7 +583,7 @@ export async function appwriteUpdatePartyState(input: {
         actor_client_id: input.clientId,
       },
     });
-    party = mapAppwritePartyDoc(updated as Record<string, unknown>);
+    party = mapAppwritePartyDoc(updated);
 
     if (input.action === "play") {
       systemNote = `resumed at ${formatClock(input.positionSec)}`;
@@ -603,7 +596,7 @@ export async function appwriteUpdatePartyState(input: {
 
   let systemMessage: PartyMessage | null = null;
   if (systemNote) {
-    systemMessage = await createMessageDoc(
+    systemMessage = await createMessageRow(
       code,
       input.clientId || "system",
       input.displayName,
@@ -635,41 +628,41 @@ export async function appwriteHeartbeatPresence(input: {
   clientId: string;
   displayName: string;
 }): Promise<{ notFound?: boolean; participants?: PartyParticipant[] }> {
-  const db = getAppwriteDatabases();
+  const db = getAppwriteTablesDb();
   const databaseId = getAppwriteDatabaseId();
   const code = normalizeRoomCode(input.code);
 
-  let partyDoc: Record<string, unknown>;
+  let partyRow: Models.DefaultRow;
   try {
-    partyDoc = (await db.getDocument({
+    partyRow = await db.getRow<Models.DefaultRow>({
       databaseId,
-      collectionId: APPWRITE_COLLECTIONS.parties,
-      documentId: code,
-    })) as Record<string, unknown>;
+      tableId: APPWRITE_COLLECTIONS.parties,
+      rowId: code,
+    });
   } catch (err) {
     if (isNotFound(err)) return { notFound: true };
     throw err;
   }
 
-  const isHost = String(partyDoc.host_client_id ?? "") === input.clientId;
-  const docId = makeAppwriteDocId("pp", code, input.clientId);
+  const isHost = String(partyRow.host_client_id ?? "") === input.clientId;
+  const rowId = makeAppwriteDocId("pp", code, input.clientId);
 
   let existingReady = false;
   try {
-    const existing = (await db.getDocument({
+    const existing = await db.getRow<Models.DefaultRow>({
       databaseId,
-      collectionId: APPWRITE_COLLECTIONS.participants,
-      documentId: docId,
-    })) as Record<string, unknown>;
+      tableId: APPWRITE_COLLECTIONS.participants,
+      rowId,
+    });
     existingReady = Boolean(existing.ready_to_play);
   } catch (err) {
     if (!isNotFound(err)) throw err;
   }
 
-  await db.upsertDocument({
+  await db.upsertRow<Models.DefaultRow>({
     databaseId,
-    collectionId: APPWRITE_COLLECTIONS.participants,
-    documentId: docId,
+    tableId: APPWRITE_COLLECTIONS.participants,
+    rowId,
     data: {
       party_code: code,
       client_id: input.clientId,
@@ -688,15 +681,15 @@ export async function appwriteRemovePresence(input: {
   code: string;
   clientId: string;
 }): Promise<{ participants: PartyParticipant[] }> {
-  const db = getAppwriteDatabases();
+  const db = getAppwriteTablesDb();
   const databaseId = getAppwriteDatabaseId();
   const code = normalizeRoomCode(input.code);
 
   try {
-    await db.deleteDocument({
+    await db.deleteRow({
       databaseId,
-      collectionId: APPWRITE_COLLECTIONS.participants,
-      documentId: makeAppwriteDocId("pp", code, input.clientId),
+      tableId: APPWRITE_COLLECTIONS.participants,
+      rowId: makeAppwriteDocId("pp", code, input.clientId),
     });
   } catch (err) {
     if (!isNotFound(err)) throw err;
@@ -705,19 +698,19 @@ export async function appwriteRemovePresence(input: {
   const participants = await listActiveParticipants(code);
 
   try {
-    const partyDoc = (await db.getDocument({
+    const partyRow = await db.getRow<Models.DefaultRow>({
       databaseId,
-      collectionId: APPWRITE_COLLECTIONS.parties,
-      documentId: code,
-    })) as Record<string, unknown>;
-    const current = mapAppwritePartyDoc(partyDoc);
+      tableId: APPWRITE_COLLECTIONS.parties,
+      rowId: code,
+    });
+    const current = mapAppwritePartyDoc(partyRow);
     const gate = evaluateReadyGate(participants);
     if (!current.started && gate.allReady) {
       const serverNowMs = Date.now();
-      await db.updateDocument({
+      await db.updateRow<Models.DefaultRow>({
         databaseId,
-        collectionId: APPWRITE_COLLECTIONS.parties,
-        documentId: code,
+        tableId: APPWRITE_COLLECTIONS.parties,
+        rowId: code,
         data: {
           started: true,
           is_playing: true,
@@ -726,7 +719,7 @@ export async function appwriteRemovePresence(input: {
           actor_client_id: "",
         },
       });
-      await createMessageDoc(
+      await createMessageRow(
         code,
         "system",
         "Contigo",
@@ -747,7 +740,7 @@ export async function appwriteCreatePartyMessage(input: {
   displayName: string;
   body: string;
 }): Promise<PartyMessage> {
-  return createMessageDoc(
+  return createMessageRow(
     normalizeRoomCode(input.code),
     input.clientId,
     input.displayName,

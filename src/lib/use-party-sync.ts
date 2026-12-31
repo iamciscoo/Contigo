@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { RealtimeChannel } from "@supabase/supabase-js";
-import type { RealtimeSubscription } from "appwrite";
+import { Channel, type RealtimeSubscription } from "appwrite";
 import { getAppwriteBrowserRealtime } from "./appwrite-client";
 import {
   APPWRITE_COLLECTIONS,
@@ -347,9 +347,18 @@ export function usePartySync(
     if (appwrite) {
       let cancelled = false;
       let subscription: RealtimeSubscription | null = null;
-      const partyChannel = `databases.${appwrite.databaseId}.collections.${APPWRITE_COLLECTIONS.parties}.documents.${code}`;
-      const participantsChannel = `databases.${appwrite.databaseId}.collections.${APPWRITE_COLLECTIONS.participants}.documents`;
-      const messagesChannel = `databases.${appwrite.databaseId}.collections.${APPWRITE_COLLECTIONS.messages}.documents`;
+      const partyChannel = Channel.tablesdb(appwrite.databaseId)
+        .table(APPWRITE_COLLECTIONS.parties)
+        .row(code)
+        .toString();
+      const participantsChannel = Channel.tablesdb(appwrite.databaseId)
+        .table(APPWRITE_COLLECTIONS.participants)
+        .row()
+        .toString();
+      const messagesChannel = Channel.tablesdb(appwrite.databaseId)
+        .table(APPWRITE_COLLECTIONS.messages)
+        .row()
+        .toString();
 
       appwrite.realtime
         .subscribe<Record<string, unknown>>(

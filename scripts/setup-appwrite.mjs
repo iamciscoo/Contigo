@@ -2,11 +2,11 @@ import fs from "node:fs";
 import path from "node:path";
 import {
   Client,
-  Databases,
-  DatabasesIndexType,
   OrderBy,
   Permission,
   Role,
+  TablesDB,
+  TablesDBIndexType,
 } from "node-appwrite";
 
 function loadEnvLocal() {
@@ -49,7 +49,7 @@ const client = new Client()
   .setEndpoint(endpoint)
   .setProject(projectId)
   .setKey(apiKey);
-const databases = new Databases(client);
+const tablesDb = new TablesDB(client);
 
 async function ignoreConflict(fn, label) {
   try {
@@ -64,18 +64,18 @@ async function ignoreConflict(fn, label) {
   }
 }
 
-async function waitForAttributes(collectionId) {
+async function waitForColumns(tableId) {
   for (let attempt = 0; attempt < 30; attempt++) {
-    const col = await databases.getCollection({ databaseId, collectionId });
-    const pending = (col.attributes ?? []).filter(
-      (a) => a.status !== "available"
+    const tbl = await tablesDb.getTable({ databaseId, tableId });
+    const pending = (tbl.columns ?? []).filter(
+      (c) => c.status !== "available"
     );
     if (pending.length === 0) return;
     await new Promise((r) => setTimeout(r, 1000));
   }
 }
 
-// shortcut: Appwrite Realtime requires read("any") on party collections for guest subscribers;
+// shortcut: Appwrite Realtime requires read("any") on party tables for guest subscribers;
 // all writes stay strictly server-only via APPWRITE_API_KEY. Upgrade to Appwrite Auth + Teams if stricter room access is needed.
 const REALTIME_READ_ONLY = [Permission.read(Role.any())];
 const SERVER_ONLY = [];
@@ -85,7 +85,7 @@ const SCHEMA = [
     id: "parties",
     name: "Parties",
     permissions: REALTIME_READ_ONLY,
-    attributes: [
+    columns: [
       { type: "string", key: "code", size: 16, required: true },
       { type: "string", key: "media_type", size: 16, required: true },
       { type: "integer", key: "tmdb_id", required: true },
@@ -111,7 +111,7 @@ const SCHEMA = [
     id: "party_participants",
     name: "Party Participants",
     permissions: REALTIME_READ_ONLY,
-    attributes: [
+    columns: [
       { type: "string", key: "party_code", size: 16, required: true },
       { type: "string", key: "client_id", size: 100, required: true },
       { type: "string", key: "display_name", size: 64, required: true },
@@ -122,7 +122,7 @@ const SCHEMA = [
     indexes: [
       {
         key: "idx_participants_party_seen",
-        attributes: ["party_code", "last_seen_ms"],
+        columns: ["party_code", "last_seen_ms"],
         orders: [OrderBy.Asc, OrderBy.Desc],
       },
     ],
@@ -131,7 +131,7 @@ const SCHEMA = [
     id: "party_messages",
     name: "Party Messages",
     permissions: REALTIME_READ_ONLY,
-    attributes: [
+    columns: [
       { type: "string", key: "party_code", size: 16, required: true },
       { type: "string", key: "client_id", size: 100, required: true },
       { type: "string", key: "display_name", size: 64, required: true },
@@ -142,7 +142,7 @@ const SCHEMA = [
     indexes: [
       {
         key: "idx_messages_party_seq",
-        attributes: ["party_code", "seq_id"],
+        columns: ["party_code", "seq_id"],
         orders: [OrderBy.Asc, OrderBy.Desc],
       },
     ],
@@ -151,7 +151,7 @@ const SCHEMA = [
     id: "watch_progress",
     name: "Watch Progress",
     permissions: SERVER_ONLY,
-    attributes: [
+    columns: [
       { type: "string", key: "client_id", size: 100, required: true },
       { type: "string", key: "media_type", size: 16, required: true },
       { type: "integer", key: "tmdb_id", required: true },
@@ -167,7 +167,7 @@ const SCHEMA = [
     indexes: [
       {
         key: "idx_progress_client_updated",
-        attributes: ["client_id", "updated_at_ms"],
+        columns: ["client_id", "updated_at_ms"],
         orders: [OrderBy.Asc, OrderBy.Desc],
       },
     ],
@@ -176,7 +176,7 @@ const SCHEMA = [
     id: "favorites",
     name: "Favorites",
     permissions: SERVER_ONLY,
-    attributes: [
+    columns: [
       { type: "string", key: "client_id", size: 100, required: true },
       { type: "string", key: "media_type", size: 16, required: true },
       { type: "integer", key: "tmdb_id", required: true },
@@ -190,7 +190,7 @@ const SCHEMA = [
     indexes: [
       {
         key: "idx_favorites_client_created",
-        attributes: ["client_id", "created_at_ms"],
+        columns: ["client_id", "created_at_ms"],
         orders: [OrderBy.Asc, OrderBy.Desc],
       },
     ],
@@ -198,85 +198,92 @@ const SCHEMA = [
 ];
 
 async function main() {
-  console.log(`Provisioning Appwrite database "${databaseId}" at ${endpoint}...`);
-  await ignoreConflict(
-    () => databases.create({ databaseId, name: "Contigo" }),
-    `database:${databaseId}`
-  );
+  console.log(`Provisioning Appwrite TablesDB "${databaseId}" at ${endpoint}...`);
+  try {
+    await tablesDb.get({ databaseId });
+    console.log(`[skip] database:${databaseId} already exists`);
+  } catch (err) {
+    if (err && err.code === 404) {
+      await tablesDb.create({ databaseId, name: "Contigo" });
+      console.log(`[ok] created database:${databaseId}`);
+    } else {
+      throw err;
+    }
+  }
 
-  for (const col of SCHEMA) {
+  for (const tbl of SCHEMA) {
     await ignoreConflict(
       () =>
-        databases.createCollection({
+        tablesDb.createTable({
           databaseId,
-          collectionId: col.id,
-          name: col.name,
-          permissions: col.permissions,
-          documentSecurity: false,
+          tableId: tbl.id,
+          name: tbl.name,
+          permissions: tbl.permissions,
+          rowSecurity: false,
           enabled: true,
         }),
-      `collection:${col.id}`
+      `table:${tbl.id}`
     );
 
-    for (const attr of col.attributes) {
+    for (const col of tbl.columns) {
       await ignoreConflict(async () => {
-        if (attr.type === "string") {
-          await databases.createStringAttribute({
+        if (col.type === "string") {
+          await tablesDb.createStringColumn({
             databaseId,
-            collectionId: col.id,
-            key: attr.key,
-            size: attr.size,
-            required: attr.required,
-            xdefault: attr.xdefault ?? undefined,
+            tableId: tbl.id,
+            key: col.key,
+            size: col.size,
+            required: col.required,
+            xdefault: col.xdefault ?? undefined,
           });
-        } else if (attr.type === "integer") {
-          await databases.createIntegerAttribute({
+        } else if (col.type === "integer") {
+          await tablesDb.createIntegerColumn({
             databaseId,
-            collectionId: col.id,
-            key: attr.key,
-            required: attr.required,
-            xdefault: attr.xdefault ?? undefined,
+            tableId: tbl.id,
+            key: col.key,
+            required: col.required,
+            xdefault: col.xdefault ?? undefined,
           });
-        } else if (attr.type === "float") {
-          await databases.createFloatAttribute({
+        } else if (col.type === "float") {
+          await tablesDb.createFloatColumn({
             databaseId,
-            collectionId: col.id,
-            key: attr.key,
-            required: attr.required,
-            xdefault: attr.xdefault ?? undefined,
+            tableId: tbl.id,
+            key: col.key,
+            required: col.required,
+            xdefault: col.xdefault ?? undefined,
           });
-        } else if (attr.type === "boolean") {
-          await databases.createBooleanAttribute({
+        } else if (col.type === "boolean") {
+          await tablesDb.createBooleanColumn({
             databaseId,
-            collectionId: col.id,
-            key: attr.key,
-            required: attr.required,
-            xdefault: attr.xdefault ?? undefined,
+            tableId: tbl.id,
+            key: col.key,
+            required: col.required,
+            xdefault: col.xdefault ?? undefined,
           });
         }
-      }, `${col.id}.${attr.key}`);
+      }, `${tbl.id}.${col.key}`);
     }
 
-    if (col.indexes.length > 0) {
-      await waitForAttributes(col.id);
-      for (const idx of col.indexes) {
+    if (tbl.indexes.length > 0) {
+      await waitForColumns(tbl.id);
+      for (const idx of tbl.indexes) {
         await ignoreConflict(
           () =>
-            databases.createIndex({
+            tablesDb.createIndex({
               databaseId,
-              collectionId: col.id,
+              tableId: tbl.id,
               key: idx.key,
-              type: DatabasesIndexType.Key,
-              attributes: idx.attributes,
+              type: TablesDBIndexType.Key,
+              columns: idx.columns,
               orders: idx.orders,
             }),
-          `index:${col.id}.${idx.key}`
+          `index:${tbl.id}.${idx.key}`
         );
       }
     }
   }
 
-  console.log("Appwrite schema ready.");
+  console.log("Appwrite TablesDB schema ready.");
 }
 
 main().catch((err) => {
