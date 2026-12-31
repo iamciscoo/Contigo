@@ -15,7 +15,6 @@ import {
 } from "@phosphor-icons/react";
 import { AppShell } from "./AppShell";
 import { PosterCard } from "./PosterCard";
-import { buildBeamCubeEmbedUrl } from "@/lib/beamcube";
 import { loadLocalProfile, loadTabSessionId } from "@/lib/client-id";
 import type {
   BeamCubeAvailability,
@@ -41,11 +40,9 @@ export function TitleDetailClient({
 }: TitleDetailClientProps) {
   const router = useRouter();
   const [season, setSeason] = useState(1);
-  const [episode, setEpisode] = useState(1);
   const [episodes, setEpisodes] = useState<EpisodeItem[]>(initialEpisodes);
   const [availability, setAvailability] =
     useState<BeamCubeAvailability>(initialAvailability);
-  const [soloPlaying, setSoloPlaying] = useState(false);
   const [creating, setCreating] = useState(false);
   const [favorited, setFavorited] = useState(false);
   const [endsAt, setEndsAt] = useState<string>("");
@@ -84,7 +81,6 @@ export function TitleDetailClient({
 
   async function selectSeason(nextSeason: number) {
     setSeason(nextSeason);
-    setEpisode(1);
     const [detailRes, checkRes] = await Promise.all([
       fetch(`/api/tmdb/details?type=tv&id=${tmdbId}&season=${nextSeason}`)
         .then((r) => r.json())
@@ -97,16 +93,6 @@ export function TitleDetailClient({
     ]);
     setEpisodes(detailRes.episodes ?? []);
     setAvailability(checkRes);
-  }
-
-  async function selectEpisode(nextEp: number) {
-    setEpisode(nextEp);
-    const res = await fetch(
-      `/api/beamcube/check?type=tv&id=${tmdbId}&season=${season}&episode=${nextEp}`
-    )
-      .then((r) => r.json())
-      .catch(() => ({ available: false }));
-    setAvailability(res);
   }
 
   async function launchParty(epOverride?: number) {
@@ -124,7 +110,7 @@ export function TitleDetailClient({
           posterPath: details?.posterPath ?? null,
           backdropPath: details?.backdropPath ?? null,
           season,
-          episode: epOverride ?? episode,
+          episode: epOverride ?? 1,
           clientId: loadTabSessionId(),
           displayName: profile.displayName,
         }),
@@ -163,16 +149,10 @@ export function TitleDetailClient({
     setFavorited(Boolean(data.favorited));
   }
 
-  const embedUrl = buildBeamCubeEmbedUrl({
-    mediaType,
-    tmdbId,
-    season,
-    episode,
-    autoplay: true,
-    next: false,
-    episodes: false,
-    color: "95ff50",
-  });
+  const soloHref =
+    mediaType === "tv"
+      ? `/watch/tv/${tmdbId}?s=${season}&e=1`
+      : `/watch/movie/${tmdbId}`;
 
   const runtimeLabel = details?.runtime
     ? `${Math.floor(details.runtime / 60)}h ${details.runtime % 60}m`
@@ -211,7 +191,7 @@ export function TitleDetailClient({
             <div className="max-w-2xl">
               <div className="mb-4 flex flex-wrap items-center gap-2">
                 {availability.available ? (
-                  <span className="inline-flex items-center gap-1.5 rounded-full bg-[#95ff50]/15 px-3 py-1 text-xs font-semibold text-[#95ff50] ring-1 ring-[#95ff50]/35 backdrop-blur-md">
+                  <span className="inline-flex items-center gap-1.5 rounded-full bg-[#FF5C93]/15 px-3 py-1 text-xs font-semibold text-[#FF5C93] ring-1 ring-[#FF5C93]/35 backdrop-blur-md">
                     <CheckCircle size={13} weight="fill" />
                     {availability.quality
                       ? `${availability.quality} · Stream Ready`
@@ -261,7 +241,7 @@ export function TitleDetailClient({
                       <Star
                         size={13}
                         weight="fill"
-                        className="text-[#95ff50]"
+                        className="text-[#FF5C93]"
                       />
                       {details.voteAverage.toFixed(1)}
                     </span>
@@ -275,7 +255,7 @@ export function TitleDetailClient({
                         <Link
                           key={g.id}
                           href={`/explore?type=${mediaType}&genre=${g.id}`}
-                          className="transition-colors hover:text-[#95ff50]"
+                          className="transition-colors hover:text-[#FF5C93]"
                         >
                           {g.name}
                           {i < details.genres.length - 1 ? "," : ""}
@@ -287,7 +267,7 @@ export function TitleDetailClient({
               </div>
 
               {details?.tagline && (
-                <p className="mt-3 text-sm italic text-[#c9ffab]">
+                <p className="mt-3 text-sm italic text-[#ffb3cd]">
                   {details.tagline}
                 </p>
               )}
@@ -311,14 +291,13 @@ export function TitleDetailClient({
                   </span>
                 </button>
 
-                <button
-                  type="button"
-                  onClick={() => setSoloPlaying((v) => !v)}
+                <Link
+                  href={soloHref}
                   className="glass-pill btn-tactile inline-flex h-12 items-center gap-2 whitespace-nowrap rounded-full px-6 text-sm font-semibold text-white hover:bg-white/14"
                 >
                   <Play size={16} weight="fill" />
-                  <span>{soloPlaying ? "Hide Solo Player" : "Watch Solo"}</span>
-                </button>
+                  <span>Watch Solo</span>
+                </Link>
 
                 <button
                   type="button"
@@ -326,7 +305,7 @@ export function TitleDetailClient({
                   aria-label="Toggle My List"
                   className={`glass-pill btn-tactile inline-flex h-12 w-12 items-center justify-center rounded-full ${
                     favorited
-                      ? "border-[#95ff50]/50 text-[#95ff50]"
+                      ? "border-[#FF5C93]/50 text-[#FF5C93]"
                       : "text-white hover:bg-white/14"
                   }`}
                 >
@@ -342,19 +321,6 @@ export function TitleDetailClient({
         </section>
 
         <div className="mx-auto max-w-[1520px] space-y-10 px-4 sm:px-6 lg:px-12">
-          {soloPlaying && (
-            <section className="overflow-hidden rounded-3xl border border-white/10 bg-black shadow-2xl">
-              <iframe
-                key={embedUrl}
-                src={embedUrl}
-                title={title}
-                className="aspect-video w-full border-0"
-                allow="autoplay; fullscreen; picture-in-picture; encrypted-media"
-                allowFullScreen
-              />
-            </section>
-          )}
-
           {/* Structured CineJoy-style Specs Strip */}
           {details && (
             <section className="glass-panel grid grid-cols-2 divide-y divide-white/[0.06] overflow-hidden rounded-3xl sm:grid-cols-4 sm:divide-x sm:divide-y-0">
@@ -415,7 +381,6 @@ export function TitleDetailClient({
               {episodes.length > 0 ? (
                 <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
                   {episodes.map((ep) => {
-                    const active = ep.episodeNumber === episode;
                     const stillUrl = ep.stillPath
                       ? `https://image.tmdb.org/t/p/w500${ep.stillPath}`
                       : details?.backdropPath
@@ -426,9 +391,7 @@ export function TitleDetailClient({
                     return (
                       <div
                         key={ep.episodeNumber}
-                        className={`episode-card glass-panel flex flex-col justify-between overflow-hidden rounded-2xl ${
-                          active ? "border-[#95ff50]/65 ring-1 ring-[#95ff50]/35" : ""
-                        }`}
+                        className="episode-card glass-panel flex flex-col justify-between overflow-hidden rounded-2xl"
                       >
                         <div>
                           {/* 16:9 Episode Thumbnail */}
@@ -450,7 +413,7 @@ export function TitleDetailClient({
                             )}
                             <div className="absolute inset-0 bg-gradient-to-t from-black/85 via-black/15 to-transparent" />
 
-                            <span className="absolute left-3 bottom-2.5 rounded-full bg-black/65 px-2.5 py-0.5 font-mono text-[11px] font-bold text-[#95ff50] backdrop-blur-md">
+                            <span className="absolute left-3 bottom-2.5 rounded-full bg-black/65 px-2.5 py-0.5 font-mono text-[11px] font-bold text-[#FF5C93] backdrop-blur-md">
                               S{String(ep.seasonNumber).padStart(2, "0")}E
                               {String(ep.episodeNumber).padStart(2, "0")}
                             </span>
@@ -488,16 +451,12 @@ export function TitleDetailClient({
                             <UsersThree size={14} weight="fill" />
                             <span>Watch Together</span>
                           </button>
-                          <button
-                            type="button"
-                            onClick={() => {
-                              selectEpisode(ep.episodeNumber);
-                              setSoloPlaying(true);
-                            }}
+                          <Link
+                            href={`/watch/tv/${tmdbId}?s=${ep.seasonNumber}&e=${ep.episodeNumber}`}
                             className="btn-tactile rounded-full bg-white/12 px-4 py-2 text-xs font-semibold text-white hover:bg-white/20"
                           >
                             Solo
-                          </button>
+                          </Link>
                         </div>
                       </div>
                     );
@@ -505,7 +464,7 @@ export function TitleDetailClient({
                 </div>
               ) : (
                 <div className="glass-panel rounded-2xl p-4 text-xs text-white/55">
-                  Launch a Watch Party for Season {season}, Episode {episode} or
+                  Launch a Watch Party for Season {season}, Episode 1 or
                   switch episodes inside the room.
                 </div>
               )}

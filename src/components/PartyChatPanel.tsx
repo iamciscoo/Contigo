@@ -55,13 +55,13 @@ export function PartyChatPanel({
       <div className="border-b border-white/[0.08] p-4">
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2">
-            <UsersThree size={17} weight="fill" className="text-[#95ff50]" />
+            <UsersThree size={17} weight="fill" className="text-[#FF5C93]" />
             <h2 className="text-sm font-semibold text-white">
               In This Party ({participants.length})
             </h2>
           </div>
-          <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-[#95ff50]">
-            <span className="h-1.5 w-1.5 rounded-full bg-[#95ff50]" />
+          <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-[#FF5C93]">
+            <span className="h-1.5 w-1.5 rounded-full bg-[#FF5C93]" />
             Live
           </span>
         </div>
@@ -74,7 +74,7 @@ export function PartyChatPanel({
                 key={p.clientId}
                 className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-medium ${
                   !partyStarted && p.readyToPlay
-                    ? "border border-[#95ff50]/45 bg-[#95ff50]/15 text-[#c9ffab]"
+                    ? "border border-[#FF5C93]/45 bg-[#FF5C93]/15 text-[#ffb3cd]"
                     : isMe
                       ? "border border-white/25 bg-white/12 text-white"
                       : "bg-white/[0.06] text-white/80"
@@ -85,7 +85,7 @@ export function PartyChatPanel({
                     <CheckCircle
                       size={13}
                       weight="fill"
-                      className="text-[#95ff50]"
+                      className="text-[#FF5C93]"
                     />
                   ) : (
                     <Circle size={12} className="text-white/40" />

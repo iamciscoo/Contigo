@@ -112,14 +112,14 @@ export function GlassSelect({
           setOpen((v) => !v);
         }}
         onKeyDown={handleKeyDown}
-        className={`btn-tactile flex w-full min-w-[116px] items-center justify-between gap-2.5 rounded-full border border-[#302741] bg-[#181322]/90 font-medium text-white shadow-inner shadow-white/[0.04] hover:border-white/25 hover:bg-[#221b30] focus:border-[#95ff50]/60 focus:outline-none ${heightCls}`}
+        className={`btn-tactile flex w-full min-w-[116px] items-center justify-between gap-2.5 rounded-full border border-[#302741] bg-[#181322]/90 font-medium text-white shadow-inner shadow-white/[0.04] hover:border-white/25 hover:bg-[#221b30] focus:border-[#FF5C93]/60 focus:outline-none ${heightCls}`}
       >
         <span className="truncate">{selected?.label ?? ""}</span>
         <CaretDown
           size={13}
           weight="bold"
           className={`shrink-0 text-white/65 transition-transform duration-150 ${
-            open ? "rotate-180 text-[#95ff50]" : ""
+            open ? "rotate-180 text-[#FF5C93]" : ""
           }`}
         />
       </button>
@@ -155,7 +155,7 @@ export function GlassSelect({
                     <Check
                       size={13}
                       weight="bold"
-                      className="shrink-0 text-[#95ff50]"
+                      className="shrink-0 text-[#FF5C93]"
                     />
                   )}
                 </button>

@@ -116,7 +116,7 @@ export default function WatchPartyHubPage() {
             </p>
           </div>
           <span className="glass-pill inline-flex items-center gap-2 rounded-full px-3.5 py-1.5 text-xs font-medium text-white/80">
-            <LockSimple size={14} weight="fill" className="text-[#95ff50]" />
+            <LockSimple size={14} weight="fill" className="text-[#FF5C93]" />
             <span>Private rooms by invite code only</span>
           </span>
         </div>
@@ -150,7 +150,7 @@ export default function WatchPartyHubPage() {
                   placeholder="e.g. K7M9XP"
                   maxLength={12}
                   aria-label="Room code"
-                  className="h-11 flex-1 rounded-full border border-[#302741] bg-[#14101e]/90 px-5 font-mono text-sm uppercase tracking-widest text-white placeholder:tracking-normal placeholder:text-white/40 focus:border-[#95ff50]/60 focus:outline-none"
+                  className="h-11 flex-1 rounded-full border border-[#302741] bg-[#14101e]/90 px-5 font-mono text-sm uppercase tracking-widest text-white placeholder:tracking-normal placeholder:text-white/40 focus:border-[#FF5C93]/60 focus:outline-none"
                 />
                 <button
                   type="submit"
@@ -198,7 +198,7 @@ export default function WatchPartyHubPage() {
                   min={1}
                   value={tmdbId}
                   onChange={(e) => setTmdbId(e.target.value)}
-                  className="h-10 w-28 rounded-full border border-[#302741] bg-[#181322]/90 px-4 text-xs text-white focus:border-[#95ff50]/60 focus:outline-none"
+                  className="h-10 w-28 rounded-full border border-[#302741] bg-[#181322]/90 px-4 text-xs text-white focus:border-[#FF5C93]/60 focus:outline-none"
                 />
               </div>
 
@@ -213,7 +213,7 @@ export default function WatchPartyHubPage() {
                       min={1}
                       value={season}
                       onChange={(e) => setSeason(e.target.value)}
-                      className="h-10 w-16 rounded-full border border-[#302741] bg-[#181322]/90 px-2.5 text-center text-xs text-white focus:border-[#95ff50]/60 focus:outline-none"
+                      className="h-10 w-16 rounded-full border border-[#302741] bg-[#181322]/90 px-2.5 text-center text-xs text-white focus:border-[#FF5C93]/60 focus:outline-none"
                     />
                   </div>
                   <div>
@@ -225,7 +225,7 @@ export default function WatchPartyHubPage() {
                       min={1}
                       value={episode}
                       onChange={(e) => setEpisode(e.target.value)}
-                      className="h-10 w-16 rounded-full border border-[#302741] bg-[#181322]/90 px-2.5 text-center text-xs text-white focus:border-[#95ff50]/60 focus:outline-none"
+                      className="h-10 w-16 rounded-full border border-[#302741] bg-[#181322]/90 px-2.5 text-center text-xs text-white focus:border-[#FF5C93]/60 focus:outline-none"
                     />
                   </div>
                 </>
@@ -267,7 +267,7 @@ export default function WatchPartyHubPage() {
               <div
                 className={`mt-3 flex items-center gap-2 rounded-2xl px-3.5 py-2 text-xs ${
                   availability.available
-                    ? "bg-[#95ff50]/12 text-[#c9ffab]"
+                    ? "bg-[#FF5C93]/12 text-[#ffb3cd]"
                     : "bg-amber-950/60 text-amber-200"
                 }`}
               >
@@ -276,7 +276,7 @@ export default function WatchPartyHubPage() {
                     <CheckCircle
                       size={15}
                       weight="fill"
-                      className="text-[#95ff50]"
+                      className="text-[#FF5C93]"
                     />
                     <span>
                       Available: <strong>{availability.title}</strong> (
@@ -313,7 +313,7 @@ export default function WatchPartyHubPage() {
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 placeholder="Search Fight Club, Breaking Bad, Dune..."
-                className="h-11 w-full rounded-full border border-[#302741] bg-[#14101e]/90 pl-11 pr-4 text-xs text-white placeholder:text-white/45 focus:border-[#95ff50]/60 focus:outline-none"
+                className="h-11 w-full rounded-full border border-[#302741] bg-[#14101e]/90 pl-11 pr-4 text-xs text-white placeholder:text-white/45 focus:border-[#FF5C93]/60 focus:outline-none"
               />
             </div>
             <button

@@ -236,7 +236,7 @@ export function ExploreClient({
               onClick={() => applyFilter(mediaType, undefined, providerId)}
               className={`btn-tactile rounded-full px-3.5 py-2 text-xs font-medium ${
                 !genreId
-                  ? "bg-[#95ff50]/18 text-[#c9ffab] ring-1 ring-[#95ff50]/45"
+                  ? "bg-[#FF5C93]/18 text-[#ffb3cd] ring-1 ring-[#FF5C93]/45"
                   : "glass-panel text-white/80 hover:border-white/25"
               }`}
             >
@@ -249,7 +249,7 @@ export function ExploreClient({
                 onClick={() => applyFilter(mediaType, g.id, providerId)}
                 className={`btn-tactile rounded-full px-3.5 py-2 text-xs font-medium ${
                   genreId === g.id
-                    ? "bg-[#95ff50]/18 text-[#c9ffab] ring-1 ring-[#95ff50]/45"
+                    ? "bg-[#FF5C93]/18 text-[#ffb3cd] ring-1 ring-[#FF5C93]/45"
                     : "glass-panel text-white/80 hover:border-white/25"
                 }`}
               >

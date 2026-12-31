@@ -151,7 +151,7 @@ export function WatchPartyRoom({
       startSec: initialStartRef.current.startSec,
       autoplay: initialStartRef.current.autoplay,
       sub: profile.subtitleLang || "en",
-      color: "95ff50",
+      color: "ff5c93",
       next: false,
       episodes: false,
     });
@@ -269,27 +269,27 @@ export function WatchPartyRoom({
             <h1 className="truncate text-base font-bold tracking-tight text-white sm:text-lg">
               {party.title}
               {party.mediaType === "tv" && (
-                <span className="ml-2 font-mono text-xs font-semibold text-[#95ff50]">
+                <span className="ml-2 font-mono text-xs font-semibold text-[#FF5C93]">
                   S{String(party.season).padStart(2, "0")}E
                   {String(party.episode).padStart(2, "0")}
                 </span>
               )}
             </h1>
-            <span className="rounded-full bg-[#95ff50]/15 px-2.5 py-0.5 font-mono text-[11px] font-bold tracking-wider text-[#95ff50]">
+            <span className="rounded-full bg-[#FF5C93]/15 px-2.5 py-0.5 font-mono text-[11px] font-bold tracking-wider text-[#FF5C93]">
               ROOM {party.code}
             </span>
             <span
               className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${
                 !party.started
-                  ? "bg-[#95ff50]/12 text-[#c9ffab]"
+                  ? "bg-[#FF5C93]/12 text-[#ffb3cd]"
                   : inSync
-                    ? "bg-white/10 text-[#95ff50]"
+                    ? "bg-white/10 text-[#FF5C93]"
                     : "bg-amber-500/20 text-amber-200"
               }`}
             >
               <span
                 className={`h-1.5 w-1.5 rounded-full ${
-                  !party.started || inSync ? "bg-[#95ff50]" : "bg-amber-400"
+                  !party.started || inSync ? "bg-[#FF5C93]" : "bg-amber-400"
                 }`}
               />
               {!party.started
@@ -330,7 +330,7 @@ export function WatchPartyRoom({
 
         {/* Inline Title Switcher */}
         {switchOpen && (
-          <div className="popover-enter glass-panel origin-top space-y-4 rounded-3xl border-[#95ff50]/30 p-5">
+          <div className="popover-enter glass-panel origin-top space-y-4 rounded-3xl border-[#FF5C93]/30 p-5">
             <div className="flex flex-wrap items-center gap-2">
               <input
                 type="text"
@@ -380,7 +380,7 @@ export function WatchPartyRoom({
                         {item.releaseYear ? ` · ${item.releaseYear}` : ""}
                       </p>
                     </div>
-                    <span className="shrink-0 font-semibold text-[#95ff50]">
+                    <span className="shrink-0 font-semibold text-[#FF5C93]">
                       Load
                     </span>
                   </button>
@@ -481,7 +481,7 @@ export function WatchPartyRoom({
 
             {/* Ready-Check Gate (before playback starts) OR Live Sync Controls (once started) */}
             {!party.started ? (
-              <div className="glass-panel rounded-3xl border-[#95ff50]/25 p-5">
+              <div className="glass-panel rounded-3xl border-[#FF5C93]/25 p-5">
                 <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
                   <div>
                     <p className="text-sm font-bold text-white">
@@ -500,7 +500,7 @@ export function WatchPartyRoom({
                     onClick={handlePrimaryButton}
                     className={`btn-tactile inline-flex h-12 shrink-0 items-center gap-2.5 whitespace-nowrap rounded-full px-6 text-sm font-bold shadow-lg ${
                       amIReady
-                        ? "border border-[#95ff50]/50 bg-[#95ff50]/18 text-[#c9ffab] hover:bg-[#95ff50]/25"
+                        ? "border border-[#FF5C93]/50 bg-[#FF5C93]/18 text-[#ffb3cd] hover:bg-[#FF5C93]/25"
                         : "sync-pulse bg-white text-[#07070b] hover:bg-white/90"
                     }`}
                   >
@@ -514,7 +514,7 @@ export function WatchPartyRoom({
                           <CheckCircle
                             size={18}
                             weight="fill"
-                            className="text-[#95ff50]"
+                            className="text-[#FF5C93]"
                           />
                           <span>
                             Ready ({readyGate.readyCount}/
@@ -541,7 +541,7 @@ export function WatchPartyRoom({
                       key={p.clientId}
                       className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-medium ${
                         p.readyToPlay
-                          ? "bg-[#95ff50]/15 text-[#c9ffab] ring-1 ring-[#95ff50]/40"
+                          ? "bg-[#FF5C93]/15 text-[#ffb3cd] ring-1 ring-[#FF5C93]/40"
                           : "bg-white/[0.05] text-white/60 ring-1 ring-white/10"
                       }`}
                     >
@@ -549,7 +549,7 @@ export function WatchPartyRoom({
                         <CheckCircle
                           size={14}
                           weight="fill"
-                          className="text-[#95ff50]"
+                          className="text-[#FF5C93]"
                         />
                       ) : (
                         <Circle size={13} className="text-white/40" />
@@ -626,7 +626,7 @@ export function WatchPartyRoom({
                     <button
                       type="button"
                       onClick={forceResync}
-                      className="btn-tactile inline-flex h-9 items-center gap-1.5 rounded-full border border-[#95ff50]/40 bg-[#95ff50]/12 px-3.5 text-xs font-semibold text-[#95ff50] hover:bg-[#95ff50]/20"
+                      className="btn-tactile inline-flex h-9 items-center gap-1.5 rounded-full border border-[#FF5C93]/40 bg-[#FF5C93]/12 px-3.5 text-xs font-semibold text-[#FF5C93] hover:bg-[#FF5C93]/20"
                     >
                       <ArrowsClockwise size={14} />
                       <span>Force Sync</span>
@@ -653,7 +653,7 @@ export function WatchPartyRoom({
                       setScrubbing(null);
                       sendPlaybackAction("seek", target);
                     }}
-                    className="h-2 w-full cursor-pointer accent-[#95ff50]"
+                    className="h-2 w-full cursor-pointer accent-[#FF5C93]"
                   />
                   <div className="flex items-center justify-between font-mono text-[11px] text-white/55">
                     <span>{formatClock(displayedTime)}</span>
@@ -775,7 +775,7 @@ export function WatchPartyRoom({
                           }
                           className={`episode-card btn-tactile overflow-hidden rounded-2xl border text-left text-xs ${
                             isCurrent
-                              ? "border-[#95ff50]/70 bg-[#95ff50]/14"
+                              ? "border-[#FF5C93]/70 bg-[#FF5C93]/14"
                               : "border-white/10 bg-black/30 hover:border-white/25"
                           }`}
                         >
@@ -792,7 +792,7 @@ export function WatchPartyRoom({
                               />
                             )}
                             <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-transparent to-transparent" />
-                            <span className="absolute bottom-1.5 left-2 rounded-full bg-black/65 px-2 py-0.5 font-mono text-[10px] font-bold text-[#95ff50]">
+                            <span className="absolute bottom-1.5 left-2 rounded-full bg-black/65 px-2 py-0.5 font-mono text-[10px] font-bold text-[#FF5C93]">
                               E{String(ep.episodeNumber).padStart(2, "0")}
                             </span>
                             {ep.runtime && (

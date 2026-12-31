@@ -143,7 +143,7 @@ export function AppShell({
         aria-hidden="true"
         className="pointer-events-none fixed inset-0 z-0 overflow-hidden bg-[#120e1c]"
       >
-        <div className="absolute inset-0 bg-[radial-gradient(ellipse_80%_60%_at_18%_10%,rgba(44,116,86,0.45),transparent_68%),radial-gradient(ellipse_75%_60%_at_84%_14%,rgba(116,74,158,0.48),transparent_68%),radial-gradient(ellipse_90%_55%_at_50%_95%,rgba(84,58,42,0.38),transparent_72%)]" />
+        <div className="absolute inset-0 bg-[radial-gradient(ellipse_80%_60%_at_18%_10%,rgba(186,58,114,0.42),transparent_68%),radial-gradient(ellipse_75%_60%_at_84%_14%,rgba(116,74,158,0.48),transparent_68%),radial-gradient(ellipse_90%_55%_at_50%_95%,rgba(84,58,42,0.38),transparent_72%)]" />
         {ambientUrl && (
           <Image
             key={ambientUrl}
@@ -257,7 +257,7 @@ export function AppShell({
               title={profile?.displayName ?? "Profile"}
               className="glass-pill btn-tactile flex h-11 items-center gap-2 rounded-full pl-1.5 pr-3.5 text-xs font-semibold text-white hover:bg-white/15"
             >
-              <span className="flex h-8 w-8 items-center justify-center rounded-full bg-[#95ff50] text-[11px] font-extrabold text-[#071104]">
+              <span className="flex h-8 w-8 items-center justify-center rounded-full bg-[#FF5C93] text-[11px] font-extrabold text-[#16050c]">
                 {initials}
               </span>
               <span className="max-w-[96px] truncate">

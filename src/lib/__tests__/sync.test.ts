@@ -24,13 +24,13 @@ describe("BeamCube protocol", () => {
       autoplay: true,
       startSec: 91.8,
       sub: "en",
-      color: "#95ff50",
+      color: "#FF5C93",
       next: false,
       episodes: false,
     });
     assert.equal(
       movieUrl,
-      "https://embed.beamcube.top/embed/movie/550?autoplay=1&start=91&sub=en&color=95ff50&next=0&episodes=0"
+      "https://embed.beamcube.top/embed/movie/550?autoplay=1&start=91&sub=en&color=ff5c93&next=0&episodes=0"
     );
 
     const tvUrl = buildBeamCubeEmbedUrl({
@@ -42,7 +42,7 @@ describe("BeamCube protocol", () => {
     });
     assert.equal(
       tvUrl,
-      "https://embed.beamcube.top/embed/tv/1396/2/5?color=95ff50&next=0"
+      "https://embed.beamcube.top/embed/tv/1396/2/5?color=ff5c93&next=0"
     );
     assert.equal(
       buildBeamCubeJsonUrl("tv", 1396, 2, 5),

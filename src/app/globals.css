@@ -6,8 +6,8 @@
   --color-canvas: #0b0912;
   --color-surface: #181322;
   --color-surface-elevated: #241c33;
-  --color-lime: #95ff50;
-  --color-lime-soft: #c9ffab;
+  --color-accent: #FF5C93;
+  --color-accent-soft: #ffb3cd;
 }
 
 :root {
@@ -194,13 +194,13 @@ body {
 
 @keyframes syncPulse {
   0% {
-    box-shadow: 0 0 0 0 rgba(149, 255, 80, 0.45);
+    box-shadow: 0 0 0 0 rgba(255, 92, 147, 0.45);
   }
   70% {
-    box-shadow: 0 0 0 10px rgba(149, 255, 80, 0);
+    box-shadow: 0 0 0 10px rgba(255, 92, 147, 0);
   }
   100% {
-    box-shadow: 0 0 0 0 rgba(149, 255, 80, 0);
+    box-shadow: 0 0 0 0 rgba(255, 92, 147, 0);
   }
 }
 

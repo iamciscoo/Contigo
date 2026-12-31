@@ -182,8 +182,8 @@ export function HomeClient({ catalog }: { catalog: HomeCatalog }) {
 
             <div className="relative z-10 mx-auto flex w-full max-w-[1520px] flex-col justify-between gap-6 px-4 pb-10 pt-28 sm:px-6 lg:flex-row lg:items-end lg:px-12 lg:pb-14">
               <div key={`${activeHero.mediaType}:${activeHero.id}`} className="max-w-2xl">
-                <div className="hero-stagger hero-stagger-1 mb-4 inline-flex items-center gap-2 rounded-full bg-black/35 px-3 py-1 text-xs font-semibold text-[#95ff50] backdrop-blur-md ring-1 ring-white/20">
-                  <span className="h-1.5 w-1.5 rounded-full bg-[#95ff50]" />
+                <div className="hero-stagger hero-stagger-1 mb-4 inline-flex items-center gap-2 rounded-full bg-black/35 px-3 py-1 text-xs font-semibold text-[#FF5C93] backdrop-blur-md ring-1 ring-white/20">
+                  <span className="h-1.5 w-1.5 rounded-full bg-[#FF5C93]" />
                   <span>#{heroIndex + 1} Trending on Contigo</span>
                 </div>
 
@@ -212,7 +212,7 @@ export function HomeClient({ catalog }: { catalog: HomeCatalog }) {
                       <Star
                         size={14}
                         weight="fill"
-                        className="text-[#95ff50]"
+                        className="text-[#FF5C93]"
                       />
                       {activeHero.voteAverage.toFixed(1)}
                     </span>
@@ -269,7 +269,7 @@ export function HomeClient({ catalog }: { catalog: HomeCatalog }) {
                       onClick={() => toggleFavorite(activeHero)}
                       className={`btn-tactile inline-flex h-full items-center justify-center px-4 ${
                         heroFavorited
-                          ? "text-[#95ff50]"
+                          ? "text-[#FF5C93]"
                           : "text-white hover:bg-white/12"
                       }`}
                     >
@@ -332,7 +332,7 @@ export function HomeClient({ catalog }: { catalog: HomeCatalog }) {
         ) : (
           <section className="mx-auto max-w-[1520px] px-4 pt-6 sm:px-6 lg:px-12">
             <div className="glass-panel rounded-3xl p-8">
-              <span className="inline-flex items-center gap-2 rounded-full bg-white/10 px-3 py-1 text-xs font-semibold text-[#95ff50]">
+              <span className="inline-flex items-center gap-2 rounded-full bg-white/10 px-3 py-1 text-xs font-semibold text-[#FF5C93]">
                 BeamCube Connected · Add TMDB Key for Full Catalog
               </span>
               <h1 className="mt-4 text-3xl font-extrabold tracking-tight text-white sm:text-4xl">
@@ -386,9 +386,9 @@ export function HomeClient({ catalog }: { catalog: HomeCatalog }) {
           <div className="no-scrollbar flex items-center gap-2 overflow-x-auto pb-1">
             <Link
               href="/party"
-              className="btn-tactile inline-flex shrink-0 items-center gap-2 rounded-full bg-[#95ff50]/18 px-4 py-2 text-xs font-semibold text-[#c9ffab] ring-1 ring-[#95ff50]/45 backdrop-blur-md hover:bg-[#95ff50]/28"
+              className="btn-tactile inline-flex shrink-0 items-center gap-2 rounded-full bg-[#FF5C93]/18 px-4 py-2 text-xs font-semibold text-[#ffb3cd] ring-1 ring-[#FF5C93]/45 backdrop-blur-md hover:bg-[#FF5C93]/28"
             >
-              <UsersThree size={15} weight="fill" className="text-[#95ff50]" />
+              <UsersThree size={15} weight="fill" className="text-[#FF5C93]" />
               <span>Join or Create Party</span>
             </Link>
             {catalog.categories.map((cat) => (
@@ -410,7 +410,7 @@ export function HomeClient({ catalog }: { catalog: HomeCatalog }) {
                 </h2>
                 <Link
                   href="/continue"
-                  className="text-xs font-medium text-white/65 hover:text-[#95ff50]"
+                  className="text-xs font-medium text-white/65 hover:text-[#FF5C93]"
                 >
                   View all
                 </Link>
@@ -474,7 +474,7 @@ export function HomeClient({ catalog }: { catalog: HomeCatalog }) {
                         </div>
                         <div className="mt-1.5 h-1 w-full overflow-hidden rounded-full bg-white/25">
                           <div
-                            className="h-full rounded-full bg-[#95ff50]"
+                            className="h-full rounded-full bg-[#FF5C93]"
                             style={{ width: `${pct}%` }}
                           />
                         </div>

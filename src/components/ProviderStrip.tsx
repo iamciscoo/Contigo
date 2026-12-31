@@ -29,7 +29,7 @@ export function ProviderStrip({
           <button
             type="button"
             onClick={() => onSelectProvider(undefined)}
-            className="btn-tactile text-xs font-medium text-[#95ff50] hover:text-[#c9ffab]"
+            className="btn-tactile text-xs font-medium text-[#FF5C93] hover:text-[#ffb3cd]"
           >
             Clear provider
           </button>
@@ -46,7 +46,7 @@ export function ProviderStrip({
                 <span
                   className={`provider-tile relative block h-[68px] w-[68px] overflow-hidden rounded-2xl border shadow-lg shadow-black/40 sm:h-[78px] sm:w-[78px] ${
                     active
-                      ? "border-[#95ff50] ring-2 ring-[#95ff50]/55"
+                      ? "border-[#FF5C93] ring-2 ring-[#FF5C93]/55"
                       : "border-white/18 bg-black/30"
                   }`}
                 >
@@ -60,7 +60,7 @@ export function ProviderStrip({
                 </span>
                 <span
                   className={`mt-2 line-clamp-2 max-w-[78px] text-center text-[11px] font-medium leading-tight ${
-                    active ? "text-[#95ff50]" : "text-white/70"
+                    active ? "text-[#FF5C93]" : "text-white/70"
                   }`}
                 >
                   {provider.name}

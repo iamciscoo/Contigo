@@ -57,7 +57,7 @@ export function PosterCard({
         {/* Subtle rating chip */}
         {item.voteAverage > 0 && (
           <span className="pointer-events-none absolute left-2.5 top-2.5 inline-flex items-center gap-1 rounded-full bg-black/65 px-2 py-0.5 text-[11px] font-semibold text-white backdrop-blur-md">
-            <Star size={11} weight="fill" className="text-[#95ff50]" />
+            <Star size={11} weight="fill" className="text-[#FF5C93]" />
             {item.voteAverage.toFixed(1)}
           </span>
         )}
@@ -106,7 +106,7 @@ export function PosterCard({
                 }}
                 className={`btn-tactile inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full border ${
                   favorited
-                    ? "border-[#95ff50]/60 bg-[#95ff50]/20 text-[#95ff50]"
+                    ? "border-[#FF5C93]/60 bg-[#FF5C93]/20 text-[#FF5C93]"
                     : "border-white/20 bg-black/55 text-white hover:border-white/40"
                 }`}
               >

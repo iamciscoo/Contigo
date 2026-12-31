@@ -113,7 +113,7 @@ export default function ContinueWatchingPage() {
                       </div>
                       <div className="mt-1 h-1 overflow-hidden rounded-full bg-white/20">
                         <div
-                          className="h-full rounded-full bg-[#95ff50]"
+                          className="h-full rounded-full bg-[#FF5C93]"
                           style={{ width: `${pct}%` }}
                         />
                       </div>

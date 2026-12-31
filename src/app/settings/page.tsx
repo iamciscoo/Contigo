@@ -110,7 +110,7 @@ export default function SettingsPage() {
               Save Profile
             </button>
             {saved && (
-              <span className="text-xs font-semibold text-[#95ff50]">Saved</span>
+              <span className="text-xs font-semibold text-[#FF5C93]">Saved</span>
             )}
           </div>
         </form>
@@ -181,7 +181,7 @@ function StatusRow({
         <CheckCircle
           size={18}
           weight="fill"
-          className="shrink-0 text-[#95ff50]"
+          className="shrink-0 text-[#FF5C93]"
         />
       ) : (
         <WarningCircle
