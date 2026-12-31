@@ -341,6 +341,29 @@ export async function appwriteGetWatchProgress(
   return res.rows.map((r) => mapAppwriteProgressDoc(r));
 }
 
+export async function appwriteDeleteWatchProgress(input: {
+  clientId: string;
+  mediaType: MediaType;
+  tmdbId: number;
+}): Promise<void> {
+  const db = getAppwriteTablesDb();
+  const rowId = makeAppwriteDocId(
+    "wp",
+    input.clientId,
+    input.mediaType,
+    input.tmdbId
+  );
+  try {
+    await db.deleteRow({
+      databaseId: getAppwriteDatabaseId(),
+      tableId: APPWRITE_COLLECTIONS.progress,
+      rowId,
+    });
+  } catch (err) {
+    if (!isNotFound(err)) throw err;
+  }
+}
+
 export async function appwriteGetFavorites(
   clientId: string
 ): Promise<FavoriteItem[]> {

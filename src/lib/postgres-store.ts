@@ -653,6 +653,18 @@ export async function pgGetWatchProgress(
   return res.rows.map(mapProgressRow);
 }
 
+export async function pgDeleteWatchProgress(input: {
+  clientId: string;
+  mediaType: MediaType;
+  tmdbId: number;
+}): Promise<void> {
+  await getPool().query(
+    `DELETE FROM public.watch_progress
+     WHERE client_id = $1 AND media_type = $2 AND tmdb_id = $3`,
+    [input.clientId, input.mediaType, input.tmdbId]
+  );
+}
+
 export async function pgUpsertWatchProgress(input: {
   clientId: string;
   mediaType: MediaType;

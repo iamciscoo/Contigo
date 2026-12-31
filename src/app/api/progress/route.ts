@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import {
+  deleteWatchProgress,
   getWatchProgress,
   isStorageConfigured,
   upsertWatchProgress,
@@ -87,6 +88,41 @@ export async function POST(request: Request) {
       {
         error:
           error instanceof Error ? error.message : "Failed to save progress",
+      },
+      { status: 500 }
+    );
+  }
+}
+
+export async function DELETE(request: Request) {
+  if (!isStorageConfigured()) {
+    return NextResponse.json({ ok: false }, { status: 503 });
+  }
+
+  const { searchParams } = new URL(request.url);
+  const clientId = (searchParams.get("clientId") ?? "").trim().slice(0, 80);
+  const rawType = searchParams.get("type");
+  const mediaType: MediaType | null =
+    rawType === "movie" || rawType === "tv" ? rawType : null;
+  const tmdbId = Math.trunc(Number(searchParams.get("id")));
+
+  if (!clientId || !mediaType || !Number.isInteger(tmdbId) || tmdbId <= 0) {
+    return NextResponse.json(
+      { error: "clientId, type, and valid numeric id are required" },
+      { status: 400 }
+    );
+  }
+
+  try {
+    await deleteWatchProgress({ clientId, mediaType, tmdbId });
+    return NextResponse.json({ ok: true });
+  } catch (error) {
+    return NextResponse.json(
+      {
+        error:
+          error instanceof Error
+            ? error.message
+            : "Failed to remove progress item",
       },
       { status: 500 }
     );

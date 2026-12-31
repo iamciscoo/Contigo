@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
+  removeLocalProgressList,
   toggleLocalFavoriteList,
   upsertLocalProgressList,
 } from "../local-library.ts";
@@ -49,6 +50,10 @@ test("upsertLocalProgressList moves updated title to front and preserves artwork
   assert.equal(updated[0].positionSec, 450);
   assert.equal(updated[0].durationSec, 8300);
   assert.equal(updated[0].backdropPath, "/bg.jpg");
+
+  const afterRemove = removeLocalProgressList(updated, "movie", 550);
+  assert.equal(afterRemove.length, 1);
+  assert.equal(afterRemove[0].tmdbId, 1396);
 });
 
 test("toggleLocalFavoriteList adds and removes titles idempotently", () => {

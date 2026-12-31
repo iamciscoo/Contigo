@@ -3,6 +3,7 @@ import {
   appwriteCheckHealth,
   appwriteCreateParty,
   appwriteCreatePartyMessage,
+  appwriteDeleteWatchProgress,
   appwriteGetFavorites,
   appwriteGetPartySnapshot,
   appwriteGetWatchProgress,
@@ -18,6 +19,7 @@ import {
   pgCheckHealth,
   pgCreateParty,
   pgCreatePartyMessage,
+  pgDeleteWatchProgress,
   pgGetFavorites,
   pgGetPartySnapshot,
   pgGetWatchProgress,
@@ -202,6 +204,16 @@ export function upsertWatchProgress(input: {
   return getStorageBackend() === "appwrite"
     ? appwriteUpsertWatchProgress(input)
     : pgUpsertWatchProgress(input);
+}
+
+export function deleteWatchProgress(input: {
+  clientId: string;
+  mediaType: MediaType;
+  tmdbId: number;
+}): Promise<void> {
+  return getStorageBackend() === "appwrite"
+    ? appwriteDeleteWatchProgress(input)
+    : pgDeleteWatchProgress(input);
 }
 
 export function getFavorites(clientId: string): Promise<FavoriteItem[]> {

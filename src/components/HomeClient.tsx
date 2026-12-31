@@ -19,6 +19,7 @@ import {
   Star,
   UsersThree,
   WarningCircle,
+  X,
 } from "@phosphor-icons/react";
 import { AppShell } from "./AppShell";
 import { DisplayNameModal } from "./DisplayNameModal";
@@ -38,6 +39,7 @@ import { ensureGsapRegistered, gsap, ScrollTrigger } from "@/lib/gsap";
 import {
   readLocalFavorites,
   readLocalProgress,
+  removeLocalProgressItem,
   toggleLocalFavoriteItem,
   writeLocalFavorites,
   writeLocalProgress,
@@ -427,6 +429,19 @@ export function HomeClient({ catalog }: { catalog: HomeCatalog }) {
     createPartyWithProfile(params, profile);
   }
 
+  function removeContinueItem(item: WatchProgressItem) {
+    const profile = loadLocalProfile();
+    const updated = removeLocalProgressItem(item.mediaType, item.tmdbId);
+    setProgress(updated);
+    requestAnimationFrame(() => ScrollTrigger.refresh());
+    if (profile.clientId) {
+      fetch(
+        `/api/progress?clientId=${encodeURIComponent(profile.clientId)}&type=${item.mediaType}&id=${item.tmdbId}`,
+        { method: "DELETE" }
+      ).catch(() => {});
+    }
+  }
+
   async function toggleFavorite(item: MediaItem) {
     const profile = loadLocalProfile();
     const { items } = toggleLocalFavoriteItem(item);
@@ -788,54 +803,72 @@ export function HomeClient({ catalog }: { catalog: HomeCatalog }) {
                         )
                       : 15;
                   return (
-                    <button
+                    <div
                       key={`${item.mediaType}:${item.tmdbId}`}
                       data-gsap-item=""
-                      type="button"
-                      onClick={() =>
-                        startParty({
-                          mediaType: item.mediaType,
-                          tmdbId: item.tmdbId,
-                          title: item.title,
-                          posterPath: item.posterPath,
-                          backdropPath: item.backdropPath,
-                          season: item.season,
-                          episode: item.episode,
-                          positionSec: item.positionSec,
-                        })
-                      }
-                      className="episode-card glass-panel btn-tactile group relative aspect-video w-[78vw] max-w-[300px] shrink-0 snap-start overflow-hidden rounded-2xl text-left sm:w-auto sm:max-w-none"
+                      className="episode-card glass-panel group/cw relative aspect-video w-[78vw] max-w-[300px] shrink-0 snap-start overflow-hidden rounded-2xl sm:w-auto sm:max-w-none"
                     >
-                      {thumb && (
-                        <Image
-                          src={thumb}
-                          alt={item.title}
-                          fill
-                          sizes="360px"
-                          className="episode-img object-cover"
-                        />
-                      )}
-                      <div className="absolute inset-0 bg-gradient-to-t from-black/90 via-black/30 to-transparent" />
-                      <div className="absolute inset-x-3.5 bottom-3">
-                        <p className="truncate text-sm font-semibold text-white">
-                          {item.title}
-                        </p>
-                        <div className="mt-1 flex items-center justify-between font-mono text-[11px] text-white/75">
-                          <span>{formatClock(item.positionSec)}</span>
-                          <span>
-                            {item.durationSec > 0
-                              ? formatClock(item.durationSec)
-                              : "Resume"}
-                          </span>
-                        </div>
-                        <div className="mt-1.5 h-1 w-full overflow-hidden rounded-full bg-white/25">
-                          <div
-                            className="h-full rounded-full bg-[#FF5C93]"
-                            style={{ width: `${pct}%` }}
+                      <button
+                        type="button"
+                        onClick={() =>
+                          startParty({
+                            mediaType: item.mediaType,
+                            tmdbId: item.tmdbId,
+                            title: item.title,
+                            posterPath: item.posterPath,
+                            backdropPath: item.backdropPath,
+                            season: item.season,
+                            episode: item.episode,
+                            positionSec: item.positionSec,
+                          })
+                        }
+                        className="btn-tactile absolute inset-0 text-left focus:outline-none"
+                      >
+                        {thumb && (
+                          <Image
+                            src={thumb}
+                            alt={item.title}
+                            fill
+                            sizes="360px"
+                            className="episode-img object-cover"
                           />
+                        )}
+                        <div className="absolute inset-0 bg-gradient-to-t from-black/90 via-black/30 to-black/15" />
+                        <div className="absolute inset-x-3.5 bottom-3">
+                          <p className="truncate text-sm font-semibold text-white">
+                            {item.title}
+                          </p>
+                          <div className="mt-1 flex items-center justify-between font-mono text-[11px] text-white/75">
+                            <span>{formatClock(item.positionSec)}</span>
+                            <span>
+                              {item.durationSec > 0
+                                ? formatClock(item.durationSec)
+                                : "Resume"}
+                            </span>
+                          </div>
+                          <div className="mt-1.5 h-1 w-full overflow-hidden rounded-full bg-white/25">
+                            <div
+                              className="h-full rounded-full bg-[#FF5C93]"
+                              style={{ width: `${pct}%` }}
+                            />
+                          </div>
                         </div>
-                      </div>
-                    </button>
+                      </button>
+
+                      {/* Top-right remove button: always clear and tappable on mobile, subtle until hover on desktop */}
+                      <button
+                        type="button"
+                        aria-label={`Remove ${item.title} from Continue Watching`}
+                        title="Remove from Continue Watching"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          removeContinueItem(item);
+                        }}
+                        className="btn-tactile absolute right-2.5 top-2.5 z-10 inline-flex h-8 w-8 items-center justify-center rounded-full border border-white/20 bg-black/65 text-white/90 shadow-lg backdrop-blur-md transition-[opacity,background-color,border-color,color,transform] duration-150 hover:border-[#FF5C93]/65 hover:bg-black/85 hover:text-[#FF5C93] lg:opacity-70 lg:group-hover/cw:opacity-100"
+                      >
+                        <X size={14} weight="bold" />
+                      </button>
+                    </div>
                   );
                 })}
               </div>

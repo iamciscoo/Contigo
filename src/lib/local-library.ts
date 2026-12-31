@@ -31,6 +31,16 @@ export function upsertLocalProgressList(
   return [next, ...rest].slice(0, MAX_PROGRESS_ITEMS);
 }
 
+export function removeLocalProgressList(
+  existing: WatchProgressItem[],
+  mediaType: MediaType,
+  tmdbId: number
+): WatchProgressItem[] {
+  return existing.filter(
+    (p) => !(p.mediaType === mediaType && p.tmdbId === tmdbId)
+  );
+}
+
 export function toggleLocalFavoriteList(
   existing: FavoriteItem[],
   item: {
@@ -92,6 +102,19 @@ export function saveLocalProgressItem(
   entry: Omit<WatchProgressItem, "updatedAt">
 ): WatchProgressItem[] {
   const updated = upsertLocalProgressList(readLocalProgress(), entry);
+  writeLocalProgress(updated);
+  return updated;
+}
+
+export function removeLocalProgressItem(
+  mediaType: MediaType,
+  tmdbId: number
+): WatchProgressItem[] {
+  const updated = removeLocalProgressList(
+    readLocalProgress(),
+    mediaType,
+    tmdbId
+  );
   writeLocalProgress(updated);
   return updated;
 }

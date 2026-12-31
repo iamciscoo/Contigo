@@ -3,7 +3,7 @@
 import Image from "next/image";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
-import { UsersThree } from "@phosphor-icons/react";
+import { UsersThree, X } from "@phosphor-icons/react";
 import { AppShell } from "@/components/AppShell";
 import { DisplayNameModal } from "@/components/DisplayNameModal";
 import {
@@ -12,7 +12,11 @@ import {
   loadTabSessionId,
   type LocalProfile,
 } from "@/lib/client-id";
-import { readLocalProgress, writeLocalProgress } from "@/lib/local-library";
+import {
+  readLocalProgress,
+  removeLocalProgressItem,
+  writeLocalProgress,
+} from "@/lib/local-library";
 import { formatClock } from "@/lib/sync";
 import type { WatchProgressItem } from "@/lib/types";
 
@@ -70,6 +74,18 @@ export default function ContinueWatchingPage() {
     launchResumeParty(item, profile);
   }
 
+  function removeItem(item: WatchProgressItem) {
+    const profile = loadLocalProfile();
+    const updated = removeLocalProgressItem(item.mediaType, item.tmdbId);
+    setItems(updated);
+    if (profile.clientId) {
+      fetch(
+        `/api/progress?clientId=${encodeURIComponent(profile.clientId)}&type=${item.mediaType}&id=${item.tmdbId}`,
+        { method: "DELETE" }
+      ).catch(() => {});
+    }
+  }
+
   return (
     <AppShell ambientBackdropPath={items[0]?.backdropPath ?? null}>
       <DisplayNameModal
@@ -124,7 +140,7 @@ export default function ContinueWatchingPage() {
               return (
                 <div
                   key={`${item.mediaType}:${item.tmdbId}`}
-                  className="glass-panel w-[82vw] max-w-[320px] shrink-0 snap-start overflow-hidden rounded-2xl sm:w-auto sm:max-w-none"
+                  className="glass-panel group/cw w-[82vw] max-w-[320px] shrink-0 snap-start overflow-hidden rounded-2xl sm:w-auto sm:max-w-none"
                 >
                   <div className="relative aspect-video bg-black/50">
                     {img && (
@@ -136,7 +152,17 @@ export default function ContinueWatchingPage() {
                         className="object-cover"
                       />
                     )}
-                    <div className="absolute inset-0 bg-gradient-to-t from-black/90 via-transparent to-transparent" />
+                    <div className="absolute inset-0 bg-gradient-to-t from-black/90 via-transparent to-black/15" />
+
+                    <button
+                      type="button"
+                      aria-label={`Remove ${item.title} from Continue Watching`}
+                      title="Remove from Continue Watching"
+                      onClick={() => removeItem(item)}
+                      className="btn-tactile absolute right-2.5 top-2.5 z-10 inline-flex h-8 w-8 items-center justify-center rounded-full border border-white/20 bg-black/65 text-white/90 shadow-lg backdrop-blur-md transition-[opacity,background-color,border-color,color,transform] duration-150 hover:border-[#FF5C93]/65 hover:bg-black/85 hover:text-[#FF5C93] lg:opacity-75 lg:group-hover/cw:opacity-100"
+                    >
+                      <X size={14} weight="bold" />
+                    </button>
                     <div className="absolute inset-x-4 bottom-3">
                       <p className="truncate font-semibold text-white">
                         {item.title}
