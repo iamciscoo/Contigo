@@ -25,6 +25,7 @@ import { buildBeamCubeEmbedUrl } from "@/lib/beamcube";
 import { computeExpectedTime, formatClock } from "@/lib/sync";
 import { usePartySync } from "@/lib/use-party-sync";
 import type {
+  BeamCubeAvailability,
   EpisodeItem,
   MediaDetails,
   MediaItem,
@@ -79,11 +80,32 @@ export function WatchPartyRoom({
   const [manualTmdbId, setManualTmdbId] = useState("");
   const [manualType, setManualType] = useState<MediaType>("movie");
   const [actionBusy, setActionBusy] = useState(false);
+  const [streamStatus, setStreamStatus] = useState<BeamCubeAvailability | null>(
+    null
+  );
 
   // Always land cleanly at the top of the theater room on navigation.
   useEffect(() => {
     window.scrollTo({ top: 0, behavior: "instant" });
   }, [code]);
+
+  // Verify BeamCube availability so unreleased titles show a clear notice instead of a silent black frame.
+  useEffect(() => {
+    if (!party) return;
+    let active = true;
+    setStreamStatus(null);
+    fetch(
+      `/api/beamcube/check?type=${party.mediaType}&id=${party.tmdbId}&season=${party.season}&episode=${party.episode}`
+    )
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => {
+        if (active && d) setStreamStatus(d);
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [party?.mediaType, party?.tmdbId, party?.season, party?.episode]);
 
   const mediaKey = party
     ? `${party.mediaType}:${party.tmdbId}:${party.season}:${party.episode}`
@@ -437,6 +459,22 @@ export function WatchPartyRoom({
               {playerError && (
                 <div className="border-t border-rose-500/30 bg-rose-950/75 px-4 py-2.5 text-xs text-rose-100">
                   {playerError}
+                </div>
+              )}
+
+              {streamStatus && !streamStatus.available && (
+                <div className="flex flex-wrap items-center justify-between gap-2 border-t border-amber-400/30 bg-amber-950/80 px-4 py-2.5 text-xs text-amber-100">
+                  <span>
+                    This title is not indexed on BeamCube yet (it may be
+                    unreleased). Switch to an available movie or series.
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setSwitchOpen(true)}
+                    className="btn-tactile rounded-full bg-white px-3.5 py-1 text-[11px] font-bold text-[#07070b]"
+                  >
+                    Change Title
+                  </button>
                 </div>
               )}
             </div>

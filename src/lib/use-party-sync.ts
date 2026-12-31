@@ -299,7 +299,13 @@ export function usePartySync(
           announce,
         }),
       })
-        .then((r) => (r.ok ? r.json() : null))
+        .then(async (r) => {
+          if (r.status === 404) {
+            if (active) setError("This watch party no longer exists. Start a new room to watch together.");
+            return null;
+          }
+          return r.ok ? r.json() : null;
+        })
         .then((d) => {
           if (active && d?.participants) setParticipants(d.participants);
         })
