@@ -1,7 +1,6 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import type { RealtimeChannel } from "@supabase/supabase-js";
 import { Channel, type RealtimeSubscription } from "appwrite";
 import { getAppwriteBrowserRealtime } from "./appwrite-client";
 import {
@@ -18,7 +17,14 @@ import {
   type LocalProfile,
 } from "./client-id";
 import { saveLocalProgressItem } from "./local-library";
-import { getSupabaseBrowserClient } from "./supabase";
+
+interface BroadcastChannelLike {
+  send: (payload: {
+    type: "broadcast";
+    event: string;
+    payload: PartyRealtimeEvent;
+  }) => unknown;
+}
 import {
   canControlRoom,
   computeExpectedTime,
@@ -151,7 +157,11 @@ export function usePartySync(
   );
   const lastRevisionRef = useRef(initialSnapshot?.party.revision ?? 0);
   const appliedRemoteRef = useRef<AppliedRemoteAction | null>(null);
-  const channelRef = useRef<RealtimeChannel | null>(null);
+  const channelRef = useRef<BroadcastChannelLike | null>(null);
+  const participantsCountRef = useRef(
+    initialSnapshot?.participants.length ?? 1
+  );
+  participantsCountRef.current = participants.length;
   const profileRef = useRef<LocalProfile>(profile);
   const sessionIdRef = useRef<string>("");
   const autoplayTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -430,14 +440,22 @@ export function usePartySync(
     };
 
     sendHeartbeat(true);
+    let lastHeartbeatAt = Date.now();
     const interval = setInterval(() => {
-      if (document.visibilityState === "visible") {
-        sendHeartbeat(false);
-      }
-    }, 60_000);
+      if (document.visibilityState !== "visible") return;
+      // Calm presence interval: 90s when 2+ viewers are active, 180s when alone (server TTL is 240s).
+      const minIntervalMs = participantsCountRef.current <= 1 ? 175_000 : 85_000;
+      if (Date.now() - lastHeartbeatAt < minIntervalMs) return;
+      lastHeartbeatAt = Date.now();
+      sendHeartbeat(false);
+    }, 90_000);
 
     const onVisibilityChange = () => {
-      if (document.visibilityState === "visible") {
+      if (
+        document.visibilityState === "visible" &&
+        Date.now() - lastHeartbeatAt >= 45_000
+      ) {
+        lastHeartbeatAt = Date.now();
         sendHeartbeat(false);
       }
     };
@@ -577,29 +595,45 @@ export function usePartySync(
       };
     }
 
-    const supabase = getSupabaseBrowserClient();
-    if (supabase) {
-      const channel = supabase.channel(`contigo-party:${code}`, {
-        config: {
-          broadcast: { self: false },
-          presence: { key: sessionId },
-        },
-      });
-      channelRef.current = channel;
+    const hasSupabaseConfig = Boolean(
+      process.env.NEXT_PUBLIC_SUPABASE_URL?.trim() &&
+        process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY?.trim()
+    );
+    if (hasSupabaseConfig) {
+      let cancelled = false;
+      let cleanupSupabase: (() => void) | null = null;
 
-      channel
-        .on("broadcast", { event: "party" }, ({ payload }) => {
-          if (payload) handleIncomingEvent(payload as PartyRealtimeEvent);
+      import("./supabase")
+        .then(({ getSupabaseBrowserClient }) => {
+          if (cancelled) return;
+          const supabase = getSupabaseBrowserClient();
+          if (!supabase) return;
+          const channel = supabase.channel(`contigo-party:${code}`, {
+            config: {
+              broadcast: { self: false },
+              presence: { key: sessionId },
+            },
+          });
+          channelRef.current = channel;
+          channel
+            .on("broadcast", { event: "party" }, ({ payload }) => {
+              if (payload) handleIncomingEvent(payload as PartyRealtimeEvent);
+            })
+            .subscribe((status) => {
+              if (status === "SUBSCRIBED") {
+                setTransport("supabase");
+              }
+            });
+          cleanupSupabase = () => {
+            channelRef.current = null;
+            supabase.removeChannel(channel);
+          };
         })
-        .subscribe((status) => {
-          if (status === "SUBSCRIBED") {
-            setTransport("supabase");
-          }
-        });
+        .catch(() => {});
 
       return () => {
-        channelRef.current = null;
-        supabase.removeChannel(channel);
+        cancelled = true;
+        cleanupSupabase?.();
       };
     }
 
@@ -1148,9 +1182,9 @@ export function usePartySync(
               durationSec: localRef.current.duration,
             });
           }
-          // Backup to Appwrite/Postgres at most once every 3 minutes (plus on pause/pagehide).
+          // Backup to Appwrite/Postgres at most once every 5 minutes (plus on pagehide).
           if (
-            now - lastProgressSavedRef.current.atMs > 180_000 &&
+            now - lastProgressSavedRef.current.atMs > 300_000 &&
             Math.abs(currentPos - lastProgressSavedRef.current.posSec) >= 10 &&
             profileRef.current.clientId
           ) {

@@ -367,14 +367,7 @@ export async function pgUpdatePartyState(input: {
       ]
     );
     party = mapPartyRow(res.rows[0]);
-
-    if (input.action === "play") {
-      systemNote = `resumed at ${formatClock(input.positionSec)}`;
-    } else if (input.action === "pause") {
-      systemNote = `paused at ${formatClock(input.positionSec)}`;
-    } else {
-      systemNote = `jumped to ${formatClock(input.positionSec)}`;
-    }
+    // Skip persisting noisy routine pause/resume/seek rows in party_messages.
   }
 
   let systemMessage: PartyMessage | null = null;
@@ -395,7 +388,12 @@ export async function pgUpdatePartyState(input: {
     );
   }
 
-  if (input.progressClientId && party.started && party.positionSec >= 0) {
+  if (
+    input.progressClientId &&
+    party.started &&
+    party.positionSec >= 0 &&
+    input.action !== "seek"
+  ) {
     sideEffects.push(
       pgUpsertWatchProgress({
         clientId: input.progressClientId,

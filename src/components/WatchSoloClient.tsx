@@ -192,15 +192,18 @@ export function WatchSoloClient({
         setPlayerError(parsed.message ?? "BeamCube could not start playback.");
       }
       if (parsed.event === "pause" && typeof parsed.time === "number") {
-        lastSavedRef.current = Date.now();
-        saveProgressCloud(parsed.time, durationRef.current);
+        persistLocal(parsed.time, durationRef.current);
+        if (Date.now() - lastSavedRef.current >= 60_000) {
+          lastSavedRef.current = Date.now();
+          saveProgressCloud(parsed.time, durationRef.current);
+        }
       }
       if (parsed.event === "time" && typeof parsed.time === "number") {
         if (Math.abs(parsed.time - lastLocalPos) >= 10) {
           lastLocalPos = parsed.time;
           persistLocal(parsed.time, durationRef.current);
         }
-        if (Date.now() - lastSavedRef.current > 180_000) {
+        if (Date.now() - lastSavedRef.current > 300_000) {
           lastSavedRef.current = Date.now();
           saveProgressCloud(parsed.time, durationRef.current);
         }

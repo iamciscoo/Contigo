@@ -30,7 +30,7 @@ declare global {
   var __contigoAppwriteDb: TablesDB | undefined;
 }
 
-const PRESENCE_TTL_MS = 120_000;
+const PRESENCE_TTL_MS = 240_000;
 
 export function makeAppwriteDocId(
   prefix: string,
@@ -712,14 +712,7 @@ export async function appwriteUpdatePartyState(input: {
       },
     });
     party = mapAppwritePartyDoc(updated);
-
-    if (input.action === "play") {
-      systemNote = `resumed at ${formatClock(input.positionSec)}`;
-    } else if (input.action === "pause") {
-      systemNote = `paused at ${formatClock(input.positionSec)}`;
-    } else {
-      systemNote = `jumped to ${formatClock(input.positionSec)}`;
-    }
+    // Skip persisting noisy routine pause/resume/seek rows in party_messages to save DB writes and Realtime bandwidth.
   }
 
   let systemMessage: PartyMessage | null = null;
@@ -739,7 +732,12 @@ export async function appwriteUpdatePartyState(input: {
     );
   }
 
-  if (input.progressClientId && party.started && party.positionSec >= 0) {
+  if (
+    input.progressClientId &&
+    party.started &&
+    party.positionSec >= 0 &&
+    input.action !== "seek"
+  ) {
     sideEffects.push(
       appwriteUpsertWatchProgress({
         clientId: input.progressClientId,

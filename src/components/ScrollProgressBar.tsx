@@ -2,7 +2,6 @@
 
 import { useEffect, useRef } from "react";
 import { usePathname } from "next/navigation";
-import { ensureGsapRegistered, gsap, ScrollTrigger } from "@/lib/gsap";
 
 export function ScrollProgressBar() {
   const barRef = useRef<HTMLDivElement | null>(null);
@@ -12,39 +11,40 @@ export function ScrollProgressBar() {
     const bar = barRef.current;
     if (!bar) return;
 
-    ensureGsapRegistered();
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      bar.style.opacity = "0";
+      return;
+    }
 
-    const mm = gsap.matchMedia();
-    mm.add("(prefers-reduced-motion: no-preference)", () => {
-      gsap.set(bar, { scaleX: 0, opacity: 0 });
+    let rafId: number | null = null;
 
-      const tween = gsap.to(bar, {
-        scaleX: 1,
-        ease: "none",
-        scrollTrigger: {
-          trigger: document.documentElement,
-          start: "top top",
-          end: "bottom bottom",
-          scrub: 0.25,
-          invalidateOnRefresh: true,
-          onUpdate: (self) => {
-            bar.style.opacity = self.progress > 0.008 ? "1" : "0";
-          },
-        },
-      });
+    const update = () => {
+      rafId = null;
+      const doc = document.documentElement;
+      const maxScroll = doc.scrollHeight - window.innerHeight;
+      if (maxScroll <= 40) {
+        bar.style.opacity = "0";
+        bar.style.transform = "scaleX(0)";
+        return;
+      }
+      const progress = Math.min(1, Math.max(0, window.scrollY / maxScroll));
+      bar.style.opacity = progress > 0.008 ? "1" : "0";
+      bar.style.transform = `scaleX(${progress})`;
+    };
 
-      return () => {
-        tween.scrollTrigger?.kill();
-        tween.kill();
-      };
-    });
+    const schedule = () => {
+      if (rafId === null) {
+        rafId = requestAnimationFrame(update);
+      }
+    };
 
-    // Refresh ScrollTrigger once dynamic route content settles.
-    const raf = requestAnimationFrame(() => ScrollTrigger.refresh());
-
+    update();
+    window.addEventListener("scroll", schedule, { passive: true });
+    window.addEventListener("resize", schedule, { passive: true });
     return () => {
-      cancelAnimationFrame(raf);
-      mm.revert();
+      if (rafId !== null) cancelAnimationFrame(rafId);
+      window.removeEventListener("scroll", schedule);
+      window.removeEventListener("resize", schedule);
     };
   }, [pathname]);
 
@@ -57,6 +57,7 @@ export function ScrollProgressBar() {
       <div
         ref={barRef}
         className="h-full w-full origin-left bg-gradient-to-r from-[#FF5C93] via-[#ff8ab4] to-[#ffb3cd] opacity-0 shadow-[0_0_12px_rgba(255,92,147,0.75)] transition-opacity duration-200 will-change-transform"
+        style={{ transform: "scaleX(0)" }}
       />
     </div>
   );

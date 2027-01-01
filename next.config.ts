@@ -26,7 +26,7 @@ const nextConfig: NextConfig = {
       },
       {
         source:
-          "/:file(favicon\\.ico|icon\\.svg|safari-pinned-tab\\.svg|favicon-16x16\\.png|favicon-32x32\\.png|apple-touch-icon\\.png|icon-192\\.png|icon-512\\.png|icon-maskable-512\\.png|og-image\\.png|manifest\\.webmanifest)",
+          "/:file(favicon\\.ico|icon\\.svg|safari-pinned-tab\\.svg|favicon-16x16\\.png|favicon-32x32\\.png|apple-touch-icon\\.png|icon-192\\.png|icon-512\\.png|icon-maskable-512\\.png|og-image\\.jpg|og-image\\.png|manifest\\.webmanifest)",
         headers: [
           {
             key: "Cache-Control",

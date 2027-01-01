@@ -257,7 +257,7 @@ export async function getActiveParticipants(
     `SELECT client_id, display_name, is_host, is_admin, control_requested, ready_to_play, last_seen_at
      FROM public.party_participants
      WHERE party_code = $1
-       AND last_seen_at > now() - interval '120 seconds'
+       AND last_seen_at > now() - interval '240 seconds'
      ORDER BY is_host DESC, is_admin DESC, last_seen_at DESC`,
     [normalizeRoomCode(code)]
   );
