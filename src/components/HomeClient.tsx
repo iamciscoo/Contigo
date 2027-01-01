@@ -37,6 +37,7 @@ import {
 } from "@/lib/client-id";
 import { ensureGsapRegistered, gsap, ScrollTrigger } from "@/lib/gsap";
 import {
+  buildContinueWatchHref,
   readLocalFavorites,
   readLocalProgress,
   removeLocalProgressItem,
@@ -808,21 +809,9 @@ export function HomeClient({ catalog }: { catalog: HomeCatalog }) {
                       data-gsap-item=""
                       className="episode-card glass-panel group/cw relative aspect-video w-[78vw] max-w-[300px] shrink-0 snap-start overflow-hidden rounded-2xl sm:w-auto sm:max-w-none"
                     >
-                      <button
-                        type="button"
-                        onClick={() =>
-                          startParty({
-                            mediaType: item.mediaType,
-                            tmdbId: item.tmdbId,
-                            title: item.title,
-                            posterPath: item.posterPath,
-                            backdropPath: item.backdropPath,
-                            season: item.season,
-                            episode: item.episode,
-                            positionSec: item.positionSec,
-                          })
-                        }
-                        className="btn-tactile absolute inset-0 text-left focus:outline-none"
+                      <Link
+                        href={buildContinueWatchHref(item)}
+                        className="btn-tactile absolute inset-0 block text-left focus:outline-none"
                       >
                         {thumb && (
                           <Image
@@ -853,7 +842,7 @@ export function HomeClient({ catalog }: { catalog: HomeCatalog }) {
                             />
                           </div>
                         </div>
-                      </button>
+                      </Link>
 
                       {/* Top-right remove button: always clear and tappable on mobile, subtle until hover on desktop */}
                       <button

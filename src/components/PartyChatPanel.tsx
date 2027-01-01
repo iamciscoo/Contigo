@@ -31,7 +31,7 @@ interface PartyChatPanelProps {
   currentClientId: string;
   partyStarted: boolean;
   isHost: boolean;
-  variant?: "sidebar" | "sheet";
+  variant?: "sidebar" | "sheet" | "theater";
   onCloseSheet?: () => void;
   onManagePermission: (
     action: PartyPermissionAction,
@@ -124,6 +124,8 @@ export function PartyChatPanel({
   );
 
   const isSheet = variant === "sheet";
+  const isTheater = variant === "theater";
+  const isCompact = isSheet || isTheater;
 
   return (
     <aside
@@ -133,9 +135,11 @@ export function PartyChatPanel({
           : undefined
       }
       className={
-        isSheet
-          ? "flex h-[58dvh] max-h-[560px] w-full flex-col overflow-hidden rounded-t-[28px] border-t border-white/20 bg-[#120d1d]/96 backdrop-blur-2xl shadow-[0_-20px_54px_rgba(0,0,0,0.82)] transition-transform duration-200 ease-[var(--ease-drawer)]"
-          : "glass-panel hidden h-[500px] flex-col overflow-hidden rounded-3xl xl:sticky xl:top-[96px] xl:flex xl:h-[min(720px,calc(100dvh-124px))] xl:min-h-[580px]"
+        isTheater
+          ? "flex h-[46dvh] w-full shrink-0 flex-col overflow-hidden border-t border-white/15 bg-[#120d1d]/96 backdrop-blur-2xl md:h-full md:w-[340px] md:border-l md:border-t-0"
+          : isSheet
+            ? "flex h-[58dvh] max-h-[560px] w-full flex-col overflow-hidden rounded-t-[28px] border-t border-white/20 bg-[#120d1d]/96 backdrop-blur-2xl shadow-[0_-20px_54px_rgba(0,0,0,0.82)] transition-transform duration-200 ease-[var(--ease-drawer)]"
+            : "glass-panel hidden h-[500px] flex-col overflow-hidden rounded-3xl xl:sticky xl:top-[96px] xl:flex xl:h-[min(720px,calc(100dvh-124px))] xl:min-h-[580px]"
       }
     >
       {isSheet && (
@@ -152,12 +156,12 @@ export function PartyChatPanel({
 
       <div
         className={`border-b border-white/[0.08] ${
-          isSheet ? "px-4 pb-3.5 pt-2" : "p-5"
+          isCompact ? "px-4 pb-3 pt-2.5" : "p-5"
         }`}
       >
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-2">
-            {isSheet ? (
+            {isCompact ? (
               <ChatCircleDots
                 size={18}
                 weight="fill"
@@ -167,7 +171,7 @@ export function PartyChatPanel({
               <UsersThree size={17} weight="fill" className="text-[#FF5C93]" />
             )}
             <h2 className="text-sm font-semibold text-white">
-              {isSheet
+              {isCompact
                 ? `Party Chat (${participants.length})`
                 : `In This Party (${participants.length})`}
             </h2>
@@ -178,7 +182,7 @@ export function PartyChatPanel({
               <span className="h-1.5 w-1.5 rounded-full bg-[#FF5C93]" />
               Live
             </span>
-            {isSheet && onCloseSheet && (
+            {isCompact && onCloseSheet && (
               <button
                 type="button"
                 onClick={onCloseSheet}
@@ -233,7 +237,7 @@ export function PartyChatPanel({
 
         <div
           className={`mt-3 flex gap-2 ${
-            isSheet
+            isCompact
               ? "no-scrollbar touch-rail flex-nowrap overflow-x-auto pb-0.5"
               : "flex-wrap"
           }`}

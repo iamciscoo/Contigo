@@ -41,6 +41,23 @@ export function removeLocalProgressList(
   );
 }
 
+export function buildContinueWatchHref(
+  item: Pick<
+    WatchProgressItem,
+    "mediaType" | "tmdbId" | "season" | "episode" | "positionSec"
+  >
+): string {
+  const params = new URLSearchParams();
+  if (item.mediaType === "tv") {
+    params.set("s", String(Math.max(1, Math.trunc(item.season || 1))));
+    params.set("e", String(Math.max(1, Math.trunc(item.episode || 1))));
+  }
+  const startSec = Math.max(0, Math.floor(item.positionSec || 0));
+  if (startSec > 0) params.set("t", String(startSec));
+  const qs = params.toString();
+  return `/watch/${item.mediaType}/${item.tmdbId}${qs ? `?${qs}` : ""}`;
+}
+
 export function toggleLocalFavoriteList(
   existing: FavoriteItem[],
   item: {

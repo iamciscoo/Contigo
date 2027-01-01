@@ -12,7 +12,11 @@ import {
   CheckCircle,
   Circle,
   Copy,
+  CornersIn,
+  CornersOut,
   Crown,
+  Eye,
+  EyeSlash,
   FastForward,
   HandWaving,
   LockSimple,
@@ -22,6 +26,7 @@ import {
   Play,
   Rewind,
   ShieldCheck,
+  SlidersHorizontal,
   SpeakerHigh,
   SpeakerSlash,
   UsersThree,
@@ -35,6 +40,7 @@ import { buildBeamCubeEmbedUrl } from "@/lib/beamcube";
 import { hasCustomDisplayName } from "@/lib/client-id";
 import { computeExpectedTime, formatClock } from "@/lib/sync";
 import { usePartySync } from "@/lib/use-party-sync";
+import { useTheaterFullscreen } from "@/lib/use-theater-fullscreen";
 import type {
   BeamCubeAvailability,
   EpisodeItem,
@@ -55,6 +61,9 @@ export function WatchPartyRoom({
 }: WatchPartyRoomProps) {
   const router = useRouter();
   const iframeRef = useRef<HTMLIFrameElement | null>(null);
+  const stageRef = useRef<HTMLDivElement | null>(null);
+  const { isTheater, toggleTheater, exitTheater } =
+    useTheaterFullscreen(stageRef);
   const {
     party,
     participants,
@@ -91,6 +100,9 @@ export function WatchPartyRoom({
   const [requestingControl, setRequestingControl] = useState(false);
   const [nameConfirmed, setNameConfirmed] = useState(false);
   const [mobileChatOpen, setMobileChatOpen] = useState(false);
+  const [theaterChatOpen, setTheaterChatOpen] = useState(false);
+  const [theaterControlsOpen, setTheaterControlsOpen] = useState(true);
+  const [theaterChromeHidden, setTheaterChromeHidden] = useState(false);
   const [unreadCount, setUnreadCount] = useState(0);
   const seenMessagesCountRef = useRef(messages.length);
   const [scrubbing, setScrubbing] = useState<number | null>(null);
@@ -113,9 +125,10 @@ export function WatchPartyRoom({
     window.scrollTo({ top: 0, behavior: "instant" });
   }, [code]);
 
-  // Track unread chat messages while the mobile chat sheet is closed.
+  // Track unread chat messages while both mobile and theater chat panels are closed.
+  const anyChatOverlayOpen = mobileChatOpen || (isTheater && theaterChatOpen);
   useEffect(() => {
-    if (mobileChatOpen) {
+    if (anyChatOverlayOpen) {
       seenMessagesCountRef.current = messages.length;
       setUnreadCount(0);
       return;
@@ -129,7 +142,16 @@ export function WatchPartyRoom({
       }
       seenMessagesCountRef.current = messages.length;
     }
-  }, [messages, mobileChatOpen]);
+  }, [messages, anyChatOverlayOpen]);
+
+  useEffect(() => {
+    if (!isTheater) {
+      setTheaterChatOpen(false);
+      setTheaterChromeHidden(false);
+    } else {
+      setMobileChatOpen(false);
+    }
+  }, [isTheater]);
 
   useEffect(() => {
     if (!mobileChatOpen) return;
@@ -503,8 +525,18 @@ export function WatchPartyRoom({
           <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
+              onClick={toggleTheater}
+              title="Contigo Fullscreen (keeps Sync Controls & Party Chat on iPhone & desktop)"
+              className="btn-tactile inline-flex h-9 items-center gap-1.5 rounded-full border border-[#FF5C93]/40 bg-[#FF5C93]/14 px-3.5 text-xs font-semibold text-[#ffb3cd] hover:bg-[#FF5C93]/24"
+            >
+              <CornersOut size={15} weight="bold" className="text-[#FF5C93]" />
+              <span>Full Screen</span>
+            </button>
+
+            <button
+              type="button"
               onClick={() => setMobileChatOpen(true)}
-              className="btn-tactile relative inline-flex h-9 items-center gap-1.5 rounded-full border border-[#FF5C93]/40 bg-[#FF5C93]/14 px-3.5 text-xs font-semibold text-[#ffb3cd] hover:bg-[#FF5C93]/24 xl:hidden"
+              className="btn-tactile relative inline-flex h-9 items-center gap-1.5 rounded-full border border-white/15 bg-white/[0.07] px-3.5 text-xs font-semibold text-white hover:bg-white/14 xl:hidden"
             >
               <ChatCircleDots
                 size={15}
@@ -521,7 +553,10 @@ export function WatchPartyRoom({
 
             <button
               type="button"
-              onClick={switchToSolo}
+              onClick={() => {
+                exitTheater();
+                switchToSolo();
+              }}
               className="btn-tactile inline-flex h-9 items-center gap-1.5 rounded-full border border-white/15 bg-white/[0.07] px-3.5 text-xs font-semibold text-white hover:bg-white/14"
             >
               <MonitorPlay size={14} weight="bold" className="text-[#FF5C93]" />
@@ -666,37 +701,392 @@ export function WatchPartyRoom({
         {/* Main Cinema Stage + Live Party Chat */}
         <div className="grid grid-cols-1 gap-5 xl:grid-cols-[minmax(0,1fr)_360px]">
           <div className="space-y-5">
-            {/* Full 16:9 BeamCube Player with guaranteed vertical headroom so internal Subtitles/Settings menus never clip */}
-            <div className="relative overflow-hidden rounded-3xl border border-white/12 bg-black shadow-2xl shadow-black/60">
-              <iframe
-                key={mediaKey}
-                ref={iframeRef}
-                src={embedUrl}
-                title={party.title}
-                className="aspect-video w-full min-h-[310px] border-0 sm:min-h-[380px] lg:min-h-[540px] xl:min-h-[580px]"
-                allow="autoplay; fullscreen; picture-in-picture; encrypted-media"
-                allowFullScreen
-              />
+            {/* Contigo Stage Wrapper: expands cleanly into Hardware Fullscreen (macOS/iPadOS/Android/Desktop) or CSS Theater Fullscreen (iPhone) without reloading the iframe */}
+            <div
+              ref={stageRef}
+              className={
+                isTheater
+                  ? "fixed inset-0 z-[90] flex h-[100dvh] w-[100dvw] flex-col overflow-hidden bg-black pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)]"
+                  : "relative overflow-hidden rounded-3xl border border-white/12 bg-black shadow-2xl shadow-black/60"
+              }
+            >
+              {isTheater && !theaterChromeHidden && (
+                <div className="flex shrink-0 items-center justify-between gap-2 border-b border-white/10 bg-[#0e0a17]/95 px-3 py-2 backdrop-blur-xl sm:px-4">
+                  <div className="flex min-w-0 items-center gap-2">
+                    <span className="truncate text-xs font-bold text-white sm:text-sm">
+                      {party.title}
+                    </span>
+                    {party.mediaType === "tv" && (
+                      <span className="shrink-0 font-mono text-[11px] font-semibold text-[#FF5C93]">
+                        S{String(party.season).padStart(2, "0")}E
+                        {String(party.episode).padStart(2, "0")}
+                      </span>
+                    )}
+                    <span
+                      className={`hidden shrink-0 items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-semibold sm:inline-flex ${
+                        inSync
+                          ? "bg-[#FF5C93]/18 text-[#ffb3cd]"
+                          : "bg-amber-500/20 text-amber-200"
+                      }`}
+                    >
+                      <span
+                        className={`h-1.5 w-1.5 rounded-full ${
+                          inSync ? "bg-[#FF5C93]" : "bg-amber-300"
+                        }`}
+                      />
+                      <span>
+                        {!party.started
+                          ? `Ready ${readyGate.readyCount}/${Math.max(1, readyGate.total)}`
+                          : inSync
+                            ? "In Sync"
+                            : `Drift ${driftSec.toFixed(1)}s`}
+                      </span>
+                    </span>
+                  </div>
 
-              {mutedForAutoplay && (
-                <button
-                  type="button"
-                  onClick={unmutePlayer}
-                  className="btn-tactile absolute right-4 top-4 z-20 inline-flex items-center gap-2 rounded-full bg-white px-4 py-2 text-xs font-bold text-[#07070b] shadow-xl hover:bg-white/90"
+                  <div className="flex shrink-0 items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => setTheaterControlsOpen((v) => !v)}
+                      aria-label="Toggle sync bar"
+                      className={`btn-tactile inline-flex h-8 items-center gap-1.5 rounded-full px-2.5 text-[11px] font-semibold sm:px-3 ${
+                        theaterControlsOpen
+                          ? "bg-white text-[#07070b]"
+                          : "bg-white/10 text-white hover:bg-white/18"
+                      }`}
+                    >
+                      <SlidersHorizontal size={14} weight="bold" />
+                      <span className="hidden sm:inline">Sync Bar</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => setTheaterChatOpen((v) => !v)}
+                      aria-label="Toggle party chat"
+                      className={`btn-tactile inline-flex h-8 items-center gap-1.5 rounded-full px-2.5 text-[11px] font-semibold sm:px-3 ${
+                        theaterChatOpen
+                          ? "bg-[#FF5C93] text-[#16050c]"
+                          : "border border-[#FF5C93]/40 bg-[#FF5C93]/15 text-[#ffb3cd] hover:bg-[#FF5C93]/25"
+                      }`}
+                    >
+                      <ChatCircleDots size={15} weight="fill" />
+                      <span>Chat</span>
+                      {mobileChatBadge > 0 && !theaterChatOpen && (
+                        <span className="inline-flex h-4 min-w-[16px] items-center justify-center rounded-full bg-[#FF5C93] px-1 text-[10px] font-extrabold text-[#16050c]">
+                          {mobileChatBadge}
+                        </span>
+                      )}
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => setTheaterChromeHidden(true)}
+                      aria-label="Hide Contigo bars"
+                      title="Hide Contigo bars"
+                      className="btn-tactile inline-flex h-8 w-8 items-center justify-center rounded-full bg-white/10 text-white/80 hover:bg-white/18 hover:text-white"
+                    >
+                      <EyeSlash size={15} weight="bold" />
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={exitTheater}
+                      aria-label="Exit Contigo Fullscreen"
+                      className="btn-tactile inline-flex h-8 items-center gap-1 rounded-full bg-white/12 px-2.5 text-[11px] font-semibold text-white hover:bg-white/22 sm:px-3"
+                    >
+                      <CornersIn size={14} weight="bold" />
+                      <span className="hidden sm:inline">Exit</span>
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              {isTheater && theaterChromeHidden && (
+                <div className="absolute right-3 top-3 z-30 flex items-center gap-1.5 rounded-full border border-white/15 bg-black/70 p-1 backdrop-blur-md">
+                  <button
+                    type="button"
+                    onClick={() => setTheaterChromeHidden(false)}
+                    aria-label="Show Contigo controls"
+                    className="btn-tactile inline-flex h-8 items-center gap-1 rounded-full px-2.5 text-[11px] font-semibold text-white/90 hover:bg-white/15"
+                  >
+                    <Eye size={14} weight="bold" className="text-[#FF5C93]" />
+                    <span>HUD</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setTheaterChromeHidden(false);
+                      setTheaterChatOpen((v) => !v);
+                    }}
+                    aria-label="Open party chat"
+                    className="btn-tactile relative inline-flex h-8 items-center gap-1 rounded-full px-2.5 text-[11px] font-semibold text-[#ffb3cd] hover:bg-white/15"
+                  >
+                    <ChatCircleDots
+                      size={14}
+                      weight="fill"
+                      className="text-[#FF5C93]"
+                    />
+                    {mobileChatBadge > 0 && (
+                      <span className="inline-flex h-4 min-w-[16px] items-center justify-center rounded-full bg-[#FF5C93] px-1 text-[10px] font-extrabold text-[#16050c]">
+                        {mobileChatBadge}
+                      </span>
+                    )}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={exitTheater}
+                    aria-label="Exit Contigo Fullscreen"
+                    className="btn-tactile inline-flex h-8 w-8 items-center justify-center rounded-full bg-white/12 text-white hover:bg-white/22"
+                  >
+                    <CornersIn size={14} weight="bold" />
+                  </button>
+                </div>
+              )}
+
+              <div
+                className={
+                  isTheater
+                    ? "relative flex min-h-0 flex-1 flex-col md:flex-row"
+                    : "relative"
+                }
+              >
+                <div
+                  className={
+                    isTheater ? "relative min-h-0 flex-1 bg-black" : "relative"
+                  }
                 >
-                  <SpeakerSlash size={15} weight="fill" />
-                  <span>Muted to stay in sync. Click to unmute</span>
-                </button>
+                  <iframe
+                    key={mediaKey}
+                    ref={iframeRef}
+                    src={embedUrl}
+                    title={party.title}
+                    className={
+                      isTheater
+                        ? "h-full w-full border-0"
+                        : "aspect-video w-full min-h-[310px] border-0 sm:min-h-[380px] lg:min-h-[540px] xl:min-h-[580px]"
+                    }
+                    allow="autoplay; fullscreen; picture-in-picture; encrypted-media"
+                    allowFullScreen
+                  />
+
+                  {mutedForAutoplay && (
+                    <button
+                      type="button"
+                      onClick={unmutePlayer}
+                      className="btn-tactile absolute right-4 top-4 z-20 inline-flex items-center gap-2 rounded-full bg-white px-4 py-2 text-xs font-bold text-[#07070b] shadow-xl hover:bg-white/90"
+                    >
+                      <SpeakerSlash size={15} weight="fill" />
+                      <span>Muted to stay in sync. Click to unmute</span>
+                    </button>
+                  )}
+                </div>
+
+                {isTheater && theaterChatOpen && (
+                  <PartyChatPanel
+                    participants={participants}
+                    messages={messages}
+                    currentClientId={sessionId || profile.clientId}
+                    partyStarted={party.started}
+                    isHost={isHost}
+                    variant="theater"
+                    onCloseSheet={() => setTheaterChatOpen(false)}
+                    onManagePermission={managePermission}
+                    onSendMessage={sendChatMessage}
+                  />
+                )}
+              </div>
+
+              {/* Compact Contigo Sync Bar inside Fullscreen / iOS Theater Mode */}
+              {isTheater && !theaterChromeHidden && theaterControlsOpen && (
+                <div className="shrink-0 border-t border-white/10 bg-[#0e0a17]/95 px-3 py-2 backdrop-blur-xl sm:px-4">
+                  {!party.started ? (
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="text-xs font-medium text-white/75">
+                        {readyGate.waitingNames.length > 0 && amIReady
+                          ? `Waiting for ${readyGate.waitingNames.join(", ")}`
+                          : "Everyone presses Play to start together"}
+                      </span>
+                      <div className="flex items-center gap-2">
+                        <button
+                          type="button"
+                          disabled={actionBusy}
+                          onClick={handlePrimaryButton}
+                          className={`btn-tactile inline-flex h-8 items-center gap-1.5 rounded-full px-4 text-xs font-bold ${
+                            amIReady
+                              ? "border border-[#FF5C93]/50 bg-[#FF5C93]/18 text-[#ffb3cd]"
+                              : "bg-white text-[#07070b]"
+                          }`}
+                        >
+                          {amIReady ? (
+                            <CheckCircle
+                              size={15}
+                              weight="fill"
+                              className="text-[#FF5C93]"
+                            />
+                          ) : (
+                            <Play size={14} weight="fill" />
+                          )}
+                          <span>
+                            {amIReady
+                              ? `Ready (${readyGate.readyCount}/${Math.max(1, readyGate.total)})`
+                              : `Press Play (${readyGate.readyCount}/${Math.max(1, readyGate.total)})`}
+                          </span>
+                        </button>
+                        {canControl && readyGate.total > 1 && (
+                          <button
+                            type="button"
+                            disabled={actionBusy}
+                            onClick={() =>
+                              sendPlaybackAction("force_start", party.positionSec)
+                            }
+                            className="btn-tactile inline-flex h-8 items-center gap-1 rounded-full bg-white/12 px-3 text-[11px] font-semibold text-white hover:bg-white/20"
+                          >
+                            <Play
+                              size={12}
+                              weight="fill"
+                              className="text-[#FF5C93]"
+                            />
+                            <span>Start Now</span>
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  ) : (
+                    <div className="flex flex-wrap items-center gap-2 sm:flex-nowrap sm:gap-3">
+                      {canControl ? (
+                        <div className="flex shrink-0 items-center gap-1.5">
+                          <button
+                            type="button"
+                            disabled={actionBusy}
+                            onClick={handlePrimaryButton}
+                            className="btn-tactile inline-flex h-8 items-center gap-1.5 rounded-full bg-white px-3.5 text-xs font-bold text-[#07070b] hover:bg-white/90"
+                          >
+                            {party.isPlaying ? (
+                              <>
+                                <Pause size={14} weight="fill" />
+                                <span>Pause</span>
+                              </>
+                            ) : (
+                              <>
+                                <Play size={14} weight="fill" />
+                                <span>Play</span>
+                              </>
+                            )}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              sendPlaybackAction(
+                                "seek",
+                                Math.max(0, localTime - 10)
+                              )
+                            }
+                            aria-label="Rewind 10 seconds for everyone"
+                            className="btn-tactile inline-flex h-8 items-center gap-0.5 rounded-full bg-white/10 px-2.5 text-[11px] font-semibold text-white hover:bg-white/18"
+                          >
+                            <Rewind size={13} weight="fill" />
+                            <span>10</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              sendPlaybackAction("seek", localTime + 10)
+                            }
+                            aria-label="Forward 10 seconds for everyone"
+                            className="btn-tactile inline-flex h-8 items-center gap-0.5 rounded-full bg-white/10 px-2.5 text-[11px] font-semibold text-white hover:bg-white/18"
+                          >
+                            <span>10</span>
+                            <FastForward size={13} weight="fill" />
+                          </button>
+                        </div>
+                      ) : (
+                        <button
+                          type="button"
+                          disabled={requestingControl || controlRequested}
+                          onClick={handleRequestControl}
+                          className={`btn-tactile inline-flex h-8 shrink-0 items-center gap-1.5 rounded-full px-3 text-[11px] font-semibold ${
+                            controlRequested
+                              ? "border border-[#FF5C93]/40 bg-[#FF5C93]/15 text-[#ffb3cd]"
+                              : "bg-white text-[#07070b]"
+                          }`}
+                        >
+                          <HandWaving size={14} weight="fill" />
+                          <span>
+                            {controlRequested ? "Requested..." : "Request Control"}
+                          </span>
+                        </button>
+                      )}
+
+                      <div className="flex min-w-[140px] flex-1 items-center gap-2">
+                        <span className="shrink-0 font-mono text-[10px] text-white/65">
+                          {formatClock(displayedTime)}
+                        </span>
+                        {canControl ? (
+                          <input
+                            type="range"
+                            min={0}
+                            max={Math.max(1, Math.floor(effectiveDuration))}
+                            value={Math.floor(displayedTime)}
+                            aria-label="Seek watch party timeline"
+                            onChange={(e) => setScrubbing(Number(e.target.value))}
+                            onMouseUp={(e) => {
+                              const target = Number(e.currentTarget.value);
+                              setScrubbing(null);
+                              sendPlaybackAction("seek", target);
+                            }}
+                            onTouchEnd={(e) => {
+                              const target = Number(e.currentTarget.value);
+                              setScrubbing(null);
+                              sendPlaybackAction("seek", target);
+                            }}
+                            className="h-1.5 min-w-0 flex-1 cursor-pointer accent-[#FF5C93]"
+                          />
+                        ) : (
+                          <div className="h-1.5 min-w-0 flex-1 overflow-hidden rounded-full bg-white/15">
+                            <div
+                              className="h-full rounded-full bg-[#FF5C93]"
+                              style={{ width: `${progressPct}%` }}
+                            />
+                          </div>
+                        )}
+                        <span className="hidden shrink-0 font-mono text-[10px] text-white/55 sm:inline">
+                          {effectiveDuration > 0
+                            ? formatClock(effectiveDuration)
+                            : "--:--"}
+                        </span>
+                      </div>
+
+                      <div className="flex shrink-0 items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={unmutePlayer}
+                          aria-label="Unmute player"
+                          className="btn-tactile inline-flex h-8 w-8 items-center justify-center rounded-full bg-white/10 text-white/85 hover:bg-white/18"
+                        >
+                          <SpeakerHigh size={14} />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={forceResync}
+                          className="btn-tactile inline-flex h-8 items-center gap-1 rounded-full border border-[#FF5C93]/40 bg-[#FF5C93]/15 px-2.5 text-[11px] font-semibold text-[#ffb3cd] hover:bg-[#FF5C93]/25"
+                        >
+                          <ArrowsClockwise size={13} />
+                          <span>Sync</span>
+                        </button>
+                      </div>
+                    </div>
+                  )}
+                </div>
               )}
 
               {playerError && (
-                <div className="border-t border-rose-500/30 bg-rose-950/75 px-4 py-2.5 text-xs text-rose-100">
+                <div className="shrink-0 border-t border-rose-500/30 bg-rose-950/75 px-4 py-2.5 text-xs text-rose-100">
                   {playerError}
                 </div>
               )}
 
               {streamStatus && !streamStatus.available && (
-                <div className="flex flex-wrap items-center justify-between gap-2 border-t border-amber-400/30 bg-amber-950/80 px-4 py-2.5 text-xs text-amber-100">
+                <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-t border-amber-400/30 bg-amber-950/80 px-4 py-2.5 text-xs text-amber-100">
                   <span>
                     This title is not indexed on BeamCube yet (it may be
                     unreleased). {canControl ? "Switch to an available movie or series." : "Ask the room host to switch titles."}
@@ -704,7 +1094,10 @@ export function WatchPartyRoom({
                   {canControl && (
                     <button
                       type="button"
-                      onClick={() => setSwitchOpen(true)}
+                      onClick={() => {
+                        exitTheater();
+                        setSwitchOpen(true);
+                      }}
                       className="btn-tactile rounded-full bg-white px-3.5 py-1 text-[11px] font-bold text-[#07070b]"
                     >
                       Change Title
@@ -901,7 +1294,7 @@ export function WatchPartyRoom({
                     </div>
                   )}
 
-                  <div className="flex items-center gap-2">
+                  <div className="flex flex-wrap items-center gap-2">
                     <button
                       type="button"
                       onClick={unmutePlayer}
@@ -917,6 +1310,19 @@ export function WatchPartyRoom({
                     >
                       <ArrowsClockwise size={14} />
                       <span>{canControl ? "Force Sync" : "Sync to Room"}</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={toggleTheater}
+                      title="Contigo Fullscreen (keeps sync & chat)"
+                      className="btn-tactile inline-flex h-9 items-center gap-1.5 rounded-full bg-white/[0.09] px-3.5 text-xs font-semibold text-white hover:bg-white/16"
+                    >
+                      <CornersOut
+                        size={14}
+                        weight="bold"
+                        className="text-[#FF5C93]"
+                      />
+                      <span>Full Screen</span>
                     </button>
                   </div>
                 </div>
@@ -1167,7 +1573,7 @@ export function WatchPartyRoom({
       </div>
 
       {/* Floating 1-Tap Mobile Chat Launcher above the bottom glass dock */}
-      {!mobileChatOpen && (
+      {!mobileChatOpen && !isTheater && (
         <button
           type="button"
           onClick={() => setMobileChatOpen(true)}

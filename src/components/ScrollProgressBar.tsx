@@ -51,6 +51,7 @@ export function ScrollProgressBar() {
   return (
     <div
       aria-hidden="true"
+      data-scroll-progress=""
       className="pointer-events-none fixed inset-x-0 top-0 z-50 h-[2.5px] overflow-hidden"
     >
       <div

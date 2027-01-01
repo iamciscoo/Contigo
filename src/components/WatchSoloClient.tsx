@@ -6,9 +6,15 @@ import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   CheckCircle,
+  CornersIn,
+  CornersOut,
+  Eye,
+  EyeSlash,
   Info,
+  ListBullets,
   UsersThree,
   WarningCircle,
+  X,
 } from "@phosphor-icons/react";
 import { AppShell } from "./AppShell";
 import { DisplayNameModal } from "./DisplayNameModal";
@@ -24,6 +30,7 @@ import {
 } from "@/lib/client-id";
 import { saveLocalProgressItem } from "@/lib/local-library";
 import { formatClock } from "@/lib/sync";
+import { useTheaterFullscreen } from "@/lib/use-theater-fullscreen";
 import type {
   BeamCubeAvailability,
   EpisodeItem,
@@ -65,12 +72,25 @@ export function WatchSoloClient({
   const [switching, setSwitching] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [nameModalOpen, setNameModalOpen] = useState(false);
+  const [theaterChromeHidden, setTheaterChromeHidden] = useState(false);
+  const [theaterEpisodesOpen, setTheaterEpisodesOpen] = useState(false);
+
+  const stageRef = useRef<HTMLDivElement | null>(null);
+  const { isTheater, toggleTheater, exitTheater } =
+    useTheaterFullscreen(stageRef);
 
   const timeRef = useRef(initialStartSec);
   const durationRef = useRef(0);
   const lastSavedRef = useRef(0);
 
   const title = details?.title ?? availability.title ?? `Title #${tmdbId}`;
+
+  useEffect(() => {
+    if (!isTheater) {
+      setTheaterChromeHidden(false);
+      setTheaterEpisodesOpen(false);
+    }
+  }, [isTheater]);
 
   useEffect(() => {
     window.scrollTo({ top: 0, behavior: "instant" });
@@ -271,6 +291,7 @@ export function WatchSoloClient({
   }
 
   function switchToWatchRoom() {
+    exitTheater();
     const profile = loadLocalProfile();
     if (!hasCustomDisplayName(profile)) {
       setNameModalOpen(true);
@@ -327,6 +348,16 @@ export function WatchSoloClient({
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={toggleTheater}
+              title="Contigo Fullscreen (keeps Contigo controls on iPhone & desktop)"
+              className="btn-tactile inline-flex h-9 items-center gap-1.5 rounded-full border border-[#ff5c93]/40 bg-[#ff5c93]/14 px-3.5 text-xs font-semibold text-[#ffb3cd] hover:bg-[#ff5c93]/24"
+            >
+              <CornersOut size={15} weight="bold" className="text-[#ff5c93]" />
+              <span>Full Screen</span>
+            </button>
+
             <Link
               href={`/title/${mediaType}/${tmdbId}`}
               className="btn-tactile inline-flex h-9 items-center gap-1.5 rounded-full border border-white/15 bg-white/[0.07] px-3.5 text-xs font-semibold text-white hover:bg-white/14"
@@ -360,25 +391,207 @@ export function WatchSoloClient({
           </div>
         )}
 
-        {/* Main Cinema Player with guaranteed vertical headroom for BeamCube popups */}
-        <div className="relative overflow-hidden rounded-3xl border border-white/12 bg-black shadow-2xl shadow-black/65">
-          <iframe
-            key={`${mediaType}:${tmdbId}:${season}:${episode}:${subtitleLang}`}
-            src={embedUrl}
-            title={title}
-            className="aspect-video w-full min-h-[310px] border-0 sm:min-h-[380px] lg:min-h-[580px] xl:max-h-[78dvh]"
-            allow="autoplay; fullscreen; picture-in-picture; encrypted-media"
-            allowFullScreen
-          />
+        {/* Main Cinema Stage: stays mounted across normal and Theater Fullscreen so playback never reloads */}
+        <div
+          ref={stageRef}
+          className={
+            isTheater
+              ? "fixed inset-0 z-[90] flex h-[100dvh] w-[100dvw] flex-col overflow-hidden bg-black pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)]"
+              : "relative overflow-hidden rounded-3xl border border-white/12 bg-black shadow-2xl shadow-black/65"
+          }
+        >
+          {isTheater && !theaterChromeHidden && (
+            <div className="flex shrink-0 items-center justify-between gap-2 border-b border-white/10 bg-[#0e0a17]/95 px-3 py-2 backdrop-blur-xl sm:px-4">
+              <div className="flex min-w-0 items-center gap-2">
+                <span className="truncate text-xs font-bold text-white sm:text-sm">
+                  {title}
+                </span>
+                {mediaType === "tv" && (
+                  <span className="shrink-0 font-mono text-[11px] font-semibold text-[#ff5c93]">
+                    S{String(season).padStart(2, "0")}E
+                    {String(episode).padStart(2, "0")}
+                  </span>
+                )}
+                <span className="hidden rounded-full bg-[#ff5c93]/18 px-2 py-0.5 text-[10px] font-semibold text-[#ffb3cd] sm:inline-flex">
+                  Solo
+                </span>
+              </div>
+
+              <div className="flex shrink-0 items-center gap-1.5">
+                {mediaType === "tv" && episodes.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => setTheaterEpisodesOpen((v) => !v)}
+                    className={`btn-tactile inline-flex h-8 items-center gap-1.5 rounded-full px-3 text-[11px] font-semibold ${
+                      theaterEpisodesOpen
+                        ? "bg-white text-[#07070b]"
+                        : "bg-white/10 text-white hover:bg-white/18"
+                    }`}
+                  >
+                    <ListBullets size={14} weight="bold" />
+                    <span className="hidden sm:inline">Episodes</span>
+                  </button>
+                )}
+
+                <button
+                  type="button"
+                  disabled={switching}
+                  onClick={switchToWatchRoom}
+                  className="btn-tactile inline-flex h-8 items-center gap-1.5 rounded-full bg-white px-3 text-[11px] font-bold text-[#07070b] hover:bg-white/90 disabled:opacity-60"
+                >
+                  <UsersThree
+                    size={14}
+                    weight="fill"
+                    className="text-[#ff5c93]"
+                  />
+                  <span>Watch Room</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setTheaterChromeHidden(true)}
+                  aria-label="Hide Contigo bar"
+                  title="Hide Contigo bar"
+                  className="btn-tactile inline-flex h-8 w-8 items-center justify-center rounded-full bg-white/10 text-white/80 hover:bg-white/18 hover:text-white"
+                >
+                  <EyeSlash size={15} weight="bold" />
+                </button>
+
+                <button
+                  type="button"
+                  onClick={exitTheater}
+                  aria-label="Exit Contigo Fullscreen"
+                  className="btn-tactile inline-flex h-8 items-center gap-1 rounded-full bg-white/12 px-3 text-[11px] font-semibold text-white hover:bg-white/22"
+                >
+                  <CornersIn size={14} weight="bold" />
+                  <span className="hidden sm:inline">Exit</span>
+                </button>
+              </div>
+            </div>
+          )}
+
+          {isTheater && theaterChromeHidden && (
+            <div className="absolute right-3 top-3 z-30 flex items-center gap-1.5 rounded-full border border-white/15 bg-black/70 p-1 backdrop-blur-md">
+              <button
+                type="button"
+                onClick={() => setTheaterChromeHidden(false)}
+                aria-label="Show Contigo controls"
+                className="btn-tactile inline-flex h-8 items-center gap-1 rounded-full px-2.5 text-[11px] font-semibold text-white/90 hover:bg-white/15"
+              >
+                <Eye size={14} weight="bold" className="text-[#ff5c93]" />
+                <span>Controls</span>
+              </button>
+              <button
+                type="button"
+                onClick={exitTheater}
+                aria-label="Exit Contigo Fullscreen"
+                className="btn-tactile inline-flex h-8 w-8 items-center justify-center rounded-full bg-white/12 text-white hover:bg-white/22"
+              >
+                <CornersIn size={14} weight="bold" />
+              </button>
+            </div>
+          )}
+
+          <div
+            className={
+              isTheater
+                ? "relative flex min-h-0 flex-1 flex-col md:flex-row"
+                : "relative"
+            }
+          >
+            <div className={isTheater ? "relative min-h-0 flex-1 bg-black" : "relative"}>
+              <iframe
+                key={`${mediaType}:${tmdbId}:${season}:${episode}:${subtitleLang}`}
+                src={embedUrl}
+                title={title}
+                className={
+                  isTheater
+                    ? "h-full w-full border-0"
+                    : "aspect-video w-full min-h-[310px] border-0 sm:min-h-[380px] lg:min-h-[580px] xl:max-h-[78dvh]"
+                }
+                allow="autoplay; fullscreen; picture-in-picture; encrypted-media"
+                allowFullScreen
+              />
+            </div>
+
+            {isTheater && theaterEpisodesOpen && mediaType === "tv" && (
+              <aside className="flex h-[44dvh] w-full shrink-0 flex-col overflow-hidden border-t border-white/15 bg-[#120d1d]/96 backdrop-blur-2xl md:h-full md:w-[320px] md:border-l md:border-t-0">
+                <div className="flex items-center justify-between border-b border-white/10 px-4 py-3">
+                  <h2 className="text-xs font-bold text-white">
+                    Season {season} Episodes
+                  </h2>
+                  <button
+                    type="button"
+                    onClick={() => setTheaterEpisodesOpen(false)}
+                    aria-label="Close episodes"
+                    className="btn-tactile inline-flex h-7 w-7 items-center justify-center rounded-full bg-white/10 text-white/80 hover:bg-white/18"
+                  >
+                    <X size={14} weight="bold" />
+                  </button>
+                </div>
+                {details?.seasons && details.seasons.length > 1 && (
+                  <div className="no-scrollbar flex gap-1.5 overflow-x-auto border-b border-white/10 px-3 py-2">
+                    {details.seasons.map((s) => (
+                      <button
+                        key={s.seasonNumber}
+                        type="button"
+                        onClick={() => selectSeason(s.seasonNumber)}
+                        className={`btn-tactile shrink-0 rounded-full px-3 py-1 text-[11px] font-semibold ${
+                          season === s.seasonNumber
+                            ? "bg-white text-[#07070b]"
+                            : "bg-white/10 text-white/75 hover:bg-white/18"
+                        }`}
+                      >
+                        S{s.seasonNumber}
+                      </button>
+                    ))}
+                  </div>
+                )}
+                <div className="flex-1 space-y-2 overflow-y-auto p-3">
+                  {episodes.map((ep) => {
+                    const isCurrent =
+                      ep.seasonNumber === season && ep.episodeNumber === episode;
+                    return (
+                      <button
+                        key={ep.episodeNumber}
+                        type="button"
+                        onClick={() => {
+                          selectEpisode(ep.episodeNumber);
+                          setTheaterEpisodesOpen(false);
+                        }}
+                        className={`btn-tactile flex w-full items-center gap-2.5 rounded-xl border px-3 py-2 text-left text-xs ${
+                          isCurrent
+                            ? "border-[#ff5c93]/70 bg-[#ff5c93]/16 text-white"
+                            : "border-white/10 bg-white/[0.04] text-white/85 hover:border-white/25"
+                        }`}
+                      >
+                        <span className="shrink-0 font-mono text-[11px] font-bold text-[#ff5c93]">
+                          E{String(ep.episodeNumber).padStart(2, "0")}
+                        </span>
+                        <span className="min-w-0 flex-1 truncate font-medium">
+                          {ep.name}
+                        </span>
+                        {ep.runtime && (
+                          <span className="shrink-0 text-[10px] text-white/55">
+                            {ep.runtime}m
+                          </span>
+                        )}
+                      </button>
+                    );
+                  })}
+                </div>
+              </aside>
+            )}
+          </div>
 
           {playerError && (
-            <div className="border-t border-rose-500/30 bg-rose-950/75 px-4 py-2.5 text-xs text-rose-100">
+            <div className="shrink-0 border-t border-rose-500/30 bg-rose-950/75 px-4 py-2.5 text-xs text-rose-100">
               {playerError}
             </div>
           )}
 
           {!availability.available && (
-            <div className="flex flex-wrap items-center justify-between gap-2 border-t border-amber-400/30 bg-amber-950/80 px-4 py-2.5 text-xs text-amber-100">
+            <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-t border-amber-400/30 bg-amber-950/80 px-4 py-2.5 text-xs text-amber-100">
               <span>
                 This title is not indexed on BeamCube yet (it may be
                 unreleased).

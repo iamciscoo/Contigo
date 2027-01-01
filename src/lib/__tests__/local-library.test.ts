@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
+  buildContinueWatchHref,
   removeLocalProgressList,
   toggleLocalFavoriteList,
   upsertLocalProgressList,
@@ -80,4 +81,37 @@ test("toggleLocalFavoriteList adds and removes titles idempotently", () => {
   });
   assert.equal(removed.favorited, false);
   assert.equal(removed.items.length, 0);
+});
+
+test("buildContinueWatchHref routes movies and series to Solo Mode with saved position", () => {
+  assert.equal(
+    buildContinueWatchHref({
+      mediaType: "movie",
+      tmdbId: 550,
+      season: 1,
+      episode: 1,
+      positionSec: 1245.8,
+    }),
+    "/watch/movie/550?t=1245"
+  );
+  assert.equal(
+    buildContinueWatchHref({
+      mediaType: "movie",
+      tmdbId: 550,
+      season: 1,
+      episode: 1,
+      positionSec: 0,
+    }),
+    "/watch/movie/550"
+  );
+  assert.equal(
+    buildContinueWatchHref({
+      mediaType: "tv",
+      tmdbId: 1396,
+      season: 2,
+      episode: 4,
+      positionSec: 890,
+    }),
+    "/watch/tv/1396?s=2&e=4&t=890"
+  );
 });

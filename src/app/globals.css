@@ -29,6 +29,23 @@ body {
   overscroll-behavior-x: none;
 }
 
+/* Contigo Theater Fullscreen: frees fixed stage from main's stacking context without remounting the iframe */
+html[data-theater="true"],
+html[data-theater="true"] body {
+  overflow: hidden;
+  overscroll-behavior: none;
+}
+
+html[data-theater="true"] header,
+html[data-theater="true"] nav[aria-label="Mobile navigation"],
+html[data-theater="true"] [data-scroll-progress] {
+  display: none !important;
+}
+
+html[data-theater="true"] main {
+  z-index: auto !important;
+}
+
 /* Prevent iOS Safari auto-zoom on input focus without disabling pinch-to-zoom accessibility */
 @media (max-width: 1023px) {
   input:not([type="range"]):not([type="checkbox"]):not([type="radio"]),
