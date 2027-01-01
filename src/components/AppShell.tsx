@@ -202,6 +202,7 @@ function DesktopNavTabs() {
               tabRefs.current[idx] = el;
             }}
             href={tab.href}
+            prefetch={false}
             onClick={() => {
               if (idx !== activeIndex) {
                 setPendingIndex(idx);
@@ -255,6 +256,7 @@ function DesktopNavTabsFallback({ pathname }: { pathname: string }) {
           <Link
             key={tab.href}
             href={tab.href}
+            prefetch={false}
             className={`btn-tactile inline-flex items-center gap-1.5 whitespace-nowrap rounded-full px-3.5 py-1.5 text-sm font-semibold ${
               active
                 ? "bg-white text-[#07070b] shadow-sm"
@@ -429,6 +431,7 @@ export function AppShell({
             )}
             <Link
               href="/"
+              prefetch={false}
               className="btn-tactile inline-flex items-center rounded-full py-1 pr-2 focus:outline-none"
             >
               <ContigoLogo size={38} />
@@ -461,6 +464,7 @@ export function AppShell({
 
               <Link
                 href="/settings"
+                prefetch={false}
                 aria-label="Settings"
                 className={`btn-tactile inline-flex h-8 w-8 items-center justify-center rounded-full ${
                   pathname === "/settings"
@@ -474,6 +478,7 @@ export function AppShell({
 
             <Link
               href="/settings"
+              prefetch={false}
               title={profile?.displayName ?? "Profile"}
               className="glass-pill btn-tactile flex h-11 items-center gap-2 rounded-full pl-1.5 pr-3.5 text-xs font-semibold text-white hover:bg-white/15"
             >

@@ -161,6 +161,7 @@ export function MobileGlassDock() {
                   tabRefs.current[idx] = el;
                 }}
                 href={item.href}
+                prefetch={false}
                 onClick={() => {
                   if (idx !== activeIndex) {
                     setPendingIndex(idx);

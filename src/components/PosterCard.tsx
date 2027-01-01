@@ -40,6 +40,7 @@ export function PosterCard({
       <div className="poster-card relative aspect-[2/3] w-full overflow-hidden rounded-xl border border-white/[0.08] bg-white/[0.04] shadow-xl shadow-black/45">
         <Link
           href={`/title/${item.mediaType}/${item.id}`}
+          prefetch={false}
           className="block h-full w-full"
         >
           {posterSrc ? (
@@ -94,6 +95,7 @@ export function PosterCard({
         <div className="poster-overlay pointer-events-none absolute inset-0 flex flex-col justify-end bg-gradient-to-t from-black/95 via-black/45 to-transparent p-3">
           <Link
             href={`/title/${item.mediaType}/${item.id}`}
+            prefetch={false}
             className="pointer-events-auto"
           >
             <p className="line-clamp-2 text-sm font-bold leading-snug text-white">
@@ -117,7 +119,7 @@ export function PosterCard({
                 className="btn-tactile inline-flex h-8 flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-full bg-white px-2.5 text-[11px] font-bold text-[#07070b] hover:bg-white/90 disabled:opacity-60"
               >
                 <UsersThree size={13} weight="fill" />
-                <span>{creatingParty ? "Starting..." : "Watch"}</span>
+                <span>{creatingParty ? "Starting..." : "Party"}</span>
               </button>
             )}
             {onToggleFavorite && (
@@ -148,6 +150,7 @@ export function PosterCard({
       {/* Compact caption visible on touch/smaller viewports */}
       <Link
         href={`/title/${item.mediaType}/${item.id}`}
+        prefetch={false}
         className="mt-2 block px-0.5 lg:hidden"
       >
         <p className="truncate text-xs font-semibold text-white/90">

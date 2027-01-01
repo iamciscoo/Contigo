@@ -323,8 +323,9 @@ export function PartyChatPanel({
         className="flex-1 space-y-2.5 overflow-y-auto p-4"
       >
         {messages.length === 0 ? (
-          <p className="py-8 text-center text-xs text-white/45">
-            Play, pause, seek, or say hello. Sync events and chat appear here.
+          <p className="py-8 text-center text-xs leading-relaxed text-white/45">
+            This is a private room. Tap Copy Invite Link or share the room code
+            to invite friends to watch in sync.
           </p>
         ) : (
           messages.map((msg) => {

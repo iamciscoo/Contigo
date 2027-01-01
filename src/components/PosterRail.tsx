@@ -64,6 +64,7 @@ export function PosterRail({
           {viewAllHref && (
             <Link
               href={viewAllHref}
+              prefetch={false}
               className="text-xs font-medium text-white/55 transition-colors hover:text-[#FF5C93]"
             >
               View all

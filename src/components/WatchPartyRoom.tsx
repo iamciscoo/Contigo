@@ -390,6 +390,7 @@ export function WatchPartyRoom({
             </p>
             <Link
               href="/party"
+              prefetch={false}
               className="btn-tactile mt-5 inline-flex h-11 items-center rounded-full bg-white px-6 text-xs font-bold text-[#07070b]"
             >
               Back to Watch Party Hub

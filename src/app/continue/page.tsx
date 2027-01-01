@@ -150,6 +150,7 @@ export default function ContinueWatchingPage() {
                   <div className="relative aspect-video bg-black/50">
                     <Link
                       href={soloHref}
+                      prefetch={false}
                       className="absolute inset-0 block focus:outline-none"
                     >
                       {img && (
@@ -200,6 +201,7 @@ export default function ContinueWatchingPage() {
                   <div className="flex items-center gap-2 p-3">
                     <Link
                       href={soloHref}
+                      prefetch={false}
                       className="btn-tactile inline-flex flex-1 items-center justify-center gap-1.5 rounded-full bg-white py-2 text-xs font-bold text-[#07070b] hover:bg-white/90"
                     >
                       <Play size={14} weight="fill" />

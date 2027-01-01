@@ -381,6 +381,7 @@ export function ExploreClient({
                 <Link
                   key={person.id}
                   href={`/person/${person.id}`}
+                  prefetch={false}
                   className="btn-tactile group flex w-24 shrink-0 snap-start flex-col items-center text-center focus:outline-none sm:w-28"
                 >
                   <div className="relative h-20 w-20 overflow-hidden rounded-full border border-white/15 bg-white/[0.06] transition-[border-color,transform] duration-200 group-hover:scale-[1.03] group-hover:border-[#FF5C93]/65 sm:h-24 sm:w-24">

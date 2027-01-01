@@ -368,6 +368,7 @@ export function WatchSoloClient({
 
             <Link
               href={`/title/${mediaType}/${tmdbId}`}
+              prefetch={false}
               className="btn-tactile inline-flex h-9 items-center gap-1.5 rounded-full border border-white/15 bg-white/[0.07] px-3.5 text-xs font-semibold text-white hover:bg-white/14"
             >
               <Info size={14} />
@@ -606,6 +607,7 @@ export function WatchSoloClient({
               </span>
               <Link
                 href="/explore"
+                prefetch={false}
                 className="btn-tactile rounded-full bg-white px-3.5 py-1 text-[11px] font-bold text-[#07070b]"
               >
                 Browse Catalog

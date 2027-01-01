@@ -409,6 +409,7 @@ export function TitleDetailClient({
                         <Link
                           key={g.id}
                           href={`/explore?type=${mediaType}&genre=${g.id}`}
+                          prefetch={false}
                           className="transition-colors hover:text-[#FF5C93]"
                         >
                           {g.name}
@@ -433,25 +434,30 @@ export function TitleDetailClient({
               )}
 
               <div className="mt-7 flex flex-wrap items-center gap-3">
+                <Link
+                  href={soloHref}
+                  prefetch={false}
+                  className="btn-tactile inline-flex h-12 items-center gap-2.5 whitespace-nowrap rounded-full bg-white px-7 text-sm font-bold text-[#07070b] shadow-xl shadow-black/40 hover:bg-white/90"
+                >
+                  <Play size={16} weight="fill" />
+                  <span>Watch Now</span>
+                </Link>
+
                 <button
                   type="button"
                   disabled={creating}
                   onClick={() => launchParty()}
-                  className="btn-tactile inline-flex h-12 items-center gap-2.5 whitespace-nowrap rounded-full bg-white px-7 text-sm font-bold text-[#07070b] shadow-xl shadow-black/40 hover:bg-white/90 disabled:opacity-60"
+                  className="glass-pill btn-tactile inline-flex h-12 items-center gap-2 whitespace-nowrap rounded-full border-[#FF5C93]/45 bg-[#FF5C93]/16 px-6 text-sm font-semibold text-white hover:bg-[#FF5C93]/26 disabled:opacity-60"
                 >
-                  <UsersThree size={17} weight="fill" />
+                  <UsersThree
+                    size={17}
+                    weight="fill"
+                    className="text-[#FF5C93]"
+                  />
                   <span>
-                    {creating ? "Creating Party..." : "Watch Together"}
+                    {creating ? "Creating Room..." : "Watch Party"}
                   </span>
                 </button>
-
-                <Link
-                  href={soloHref}
-                  className="glass-pill btn-tactile inline-flex h-12 items-center gap-2 whitespace-nowrap rounded-full px-6 text-sm font-semibold text-white hover:bg-white/14"
-                >
-                  <Play size={16} weight="fill" />
-                  <span>Watch Solo</span>
-                </Link>
 
                 <button
                   type="button"
@@ -560,6 +566,7 @@ export function TitleDetailClient({
                         >
                           <Link
                             href={soloEpHref}
+                            prefetch={false}
                             aria-label={`Watch Season ${ep.seasonNumber} Episode ${ep.episodeNumber}: ${ep.name} in Solo Mode`}
                             className="block flex-1 focus:outline-none after:absolute after:inset-0 after:z-0"
                           >
@@ -622,6 +629,7 @@ export function TitleDetailClient({
                             </button>
                             <Link
                               href={soloEpHref}
+                              prefetch={false}
                               className="btn-tactile rounded-full bg-white/12 px-4 py-2 text-xs font-semibold text-white hover:bg-white/20"
                             >
                               Solo
@@ -656,6 +664,7 @@ export function TitleDetailClient({
                     <Link
                       key={actor.id}
                       href={`/person/${actor.id}`}
+                      prefetch={false}
                       data-gsap-item=""
                       className="btn-tactile group flex w-24 shrink-0 snap-start flex-col items-center text-center focus:outline-none sm:w-28"
                     >

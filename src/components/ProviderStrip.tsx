@@ -89,6 +89,7 @@ export function ProviderStrip({
                 key={provider.id}
                 data-gsap-item=""
                 href={`/explore?provider=${provider.id}`}
+                prefetch={false}
                 className="btn-tactile flex shrink-0 snap-start flex-col items-center focus:outline-none"
               >
                 {tileContent}

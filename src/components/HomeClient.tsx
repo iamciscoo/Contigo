@@ -595,6 +595,19 @@ export function HomeClient({ catalog }: { catalog: HomeCatalog }) {
                 </p>
 
                 <div className="hero-stagger hero-stagger-4 mt-6 flex flex-wrap items-center gap-3">
+                  <Link
+                    href={
+                      activeHero.mediaType === "tv"
+                        ? `/watch/tv/${activeHero.id}?s=1&e=1`
+                        : `/watch/movie/${activeHero.id}`
+                    }
+                    prefetch={false}
+                    className="btn-tactile inline-flex h-12 items-center gap-2.5 whitespace-nowrap rounded-full bg-white px-7 text-sm font-bold text-[#07070b] shadow-xl shadow-black/40 hover:bg-white/90"
+                  >
+                    <Play size={16} weight="fill" />
+                    <span>Watch Now</span>
+                  </Link>
+
                   <button
                     type="button"
                     disabled={
@@ -609,13 +622,17 @@ export function HomeClient({ catalog }: { catalog: HomeCatalog }) {
                         backdropPath: activeHero.backdropPath,
                       })
                     }
-                    className="btn-tactile inline-flex h-12 items-center gap-2.5 whitespace-nowrap rounded-full bg-white px-7 text-sm font-bold text-[#07070b] shadow-xl shadow-black/40 hover:bg-white/90 disabled:opacity-60"
+                    className="glass-pill btn-tactile inline-flex h-12 items-center gap-2 whitespace-nowrap rounded-full border-[#FF5C93]/45 bg-[#FF5C93]/16 px-5 text-sm font-semibold text-white hover:bg-[#FF5C93]/26 disabled:opacity-60"
                   >
-                    <Play size={16} weight="fill" />
+                    <UsersThree
+                      size={17}
+                      weight="fill"
+                      className="text-[#FF5C93]"
+                    />
                     <span>
                       {busyId === `${activeHero.mediaType}:${activeHero.id}`
-                        ? "Creating Party..."
-                        : "Watch Together"}
+                        ? "Creating Room..."
+                        : "Watch Party"}
                     </span>
                   </button>
 
@@ -641,6 +658,7 @@ export function HomeClient({ catalog }: { catalog: HomeCatalog }) {
                     <span className="h-5 w-px bg-white/18" aria-hidden="true" />
                     <Link
                       href={`/title/${activeHero.mediaType}/${activeHero.id}`}
+                      prefetch={false}
                       aria-label="More Info"
                       className="btn-tactile inline-flex h-full items-center justify-center px-4 text-white hover:bg-white/12"
                     >
@@ -751,6 +769,7 @@ export function HomeClient({ catalog }: { catalog: HomeCatalog }) {
           <div className="no-scrollbar touch-rail flex items-center gap-2 overflow-x-auto pb-1">
             <Link
               href="/party"
+              prefetch={false}
               className="btn-tactile inline-flex shrink-0 snap-start items-center gap-2 rounded-full bg-[#FF5C93]/18 px-4 py-2 text-xs font-semibold text-[#ffb3cd] ring-1 ring-[#FF5C93]/45 backdrop-blur-md hover:bg-[#FF5C93]/28"
             >
               <UsersThree size={15} weight="fill" className="text-[#FF5C93]" />
@@ -760,6 +779,7 @@ export function HomeClient({ catalog }: { catalog: HomeCatalog }) {
               <Link
                 key={cat.id}
                 href={`/explore?type=movie&genre=${cat.id}`}
+                prefetch={false}
                 className="glass-panel btn-tactile shrink-0 snap-start rounded-full px-4 py-2 text-xs font-medium text-white/85 hover:border-white/30 hover:text-white"
               >
                 {cat.name}
@@ -781,6 +801,7 @@ export function HomeClient({ catalog }: { catalog: HomeCatalog }) {
                 </h2>
                 <Link
                   href="/continue"
+                  prefetch={false}
                   className="text-xs font-medium text-white/65 hover:text-[#FF5C93]"
                 >
                   View all
@@ -811,6 +832,7 @@ export function HomeClient({ catalog }: { catalog: HomeCatalog }) {
                     >
                       <Link
                         href={buildContinueWatchHref(item)}
+                        prefetch={false}
                         className="btn-tactile absolute inset-0 block text-left focus:outline-none"
                       >
                         {thumb && (
