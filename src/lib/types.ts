@@ -32,6 +32,32 @@ export interface CastMember {
   profilePath: string | null;
 }
 
+export interface PersonSearchResult {
+  id: number;
+  name: string;
+  knownForDepartment: string;
+  profilePath: string | null;
+  knownForTitles: string[];
+}
+
+export interface PersonCreditItem extends MediaItem {
+  character: string;
+  popularity: number;
+  releaseDate: string;
+}
+
+export interface PersonDetails {
+  id: number;
+  name: string;
+  biography: string;
+  birthday: string | null;
+  deathday: string | null;
+  placeOfBirth: string | null;
+  knownForDepartment: string;
+  profilePath: string | null;
+  credits: PersonCreditItem[];
+}
+
 export interface SeasonSummary {
   seasonNumber: number;
   name: string;

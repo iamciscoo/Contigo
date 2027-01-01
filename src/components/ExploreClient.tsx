@@ -1,5 +1,7 @@
 "use client";
 
+import Image from "next/image";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   useCallback,
@@ -30,6 +32,7 @@ import type {
   GenreItem,
   MediaItem,
   MediaType,
+  PersonSearchResult,
   ProviderItem,
 } from "@/lib/types";
 
@@ -40,6 +43,7 @@ interface ExploreClientProps {
   initialGenreId?: number;
   initialProviderId?: number;
   initialItems: MediaItem[];
+  initialPeople?: PersonSearchResult[];
   genres: GenreItem[];
   providers: ProviderItem[];
 }
@@ -51,6 +55,7 @@ export function ExploreClient({
   initialGenreId,
   initialProviderId,
   initialItems,
+  initialPeople = [],
   genres,
   providers,
 }: ExploreClientProps) {
@@ -365,6 +370,46 @@ export function ExploreClient({
           </div>
         )}
 
+        {/* Matching Cast & People on Actor/Name Search */}
+        {initialQuery && initialPeople.length > 0 && (
+          <section className="space-y-3">
+            <h2 className="text-sm font-semibold text-white/85">
+              Cast &amp; People
+            </h2>
+            <div className="no-scrollbar touch-rail flex gap-4 overflow-x-auto pb-1">
+              {initialPeople.map((person) => (
+                <Link
+                  key={person.id}
+                  href={`/person/${person.id}`}
+                  className="btn-tactile group flex w-24 shrink-0 snap-start flex-col items-center text-center focus:outline-none sm:w-28"
+                >
+                  <div className="relative h-20 w-20 overflow-hidden rounded-full border border-white/15 bg-white/[0.06] transition-[border-color,transform] duration-200 group-hover:scale-[1.03] group-hover:border-[#FF5C93]/65 sm:h-24 sm:w-24">
+                    {person.profilePath ? (
+                      <Image
+                        src={`https://image.tmdb.org/t/p/w342${person.profilePath}`}
+                        alt={person.name}
+                        fill
+                        sizes="100px"
+                        className="object-cover"
+                      />
+                    ) : (
+                      <div className="flex h-full w-full items-center justify-center text-xs font-bold text-white/40">
+                        {person.name.slice(0, 2).toUpperCase()}
+                      </div>
+                    )}
+                  </div>
+                  <p className="mt-2 line-clamp-1 text-xs font-semibold text-white/90 transition-colors group-hover:text-[#ffb3cd]">
+                    {person.name}
+                  </p>
+                  <p className="line-clamp-1 text-[10px] text-white/50">
+                    {person.knownForTitles[0] || person.knownForDepartment}
+                  </p>
+                </Link>
+              ))}
+            </div>
+          </section>
+        )}
+
         {!configured ? (
           <div className="glass-panel rounded-3xl p-6 text-sm text-white/75">
             TMDB is not configured yet. Add TMDB_READ_ACCESS_TOKEN or
@@ -380,11 +425,11 @@ export function ExploreClient({
               />
             ))}
           </div>
-        ) : items.length === 0 ? (
+        ) : items.length === 0 && initialPeople.length === 0 ? (
           <div className="glass-panel rounded-3xl p-10 text-center text-sm text-white/65">
             No titles found matching this filter.
           </div>
-        ) : (
+        ) : items.length === 0 ? null : (
           <div className="space-y-6">
             <RevealSection
               staggerSelector="[data-gsap-item]"

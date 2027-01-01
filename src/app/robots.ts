@@ -11,6 +11,7 @@ export default function robots(): MetadataRoute.Robots {
           "/party/",
           "/watch/",
           "/title/",
+          "/person/",
           "/continue",
           "/favorites",
           "/settings",

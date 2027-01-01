@@ -4,9 +4,9 @@ import {
   FEATURED_CATEGORIES,
   getWatchProviders,
   isTmdbConfigured,
-  searchTmdb,
+  searchTmdbPage,
 } from "@/lib/tmdb";
-import type { MediaType } from "@/lib/types";
+import type { MediaType, PersonSearchResult } from "@/lib/types";
 
 export const dynamic = "force-dynamic";
 
@@ -33,10 +33,16 @@ export default async function ExplorePage({
       : undefined;
 
   const configured = isTmdbConfigured();
+  let initialPeople: PersonSearchResult[] = [];
   const [initialItems, providers] = configured
     ? await Promise.all([
         query
-          ? searchTmdb(query).catch(() => [])
+          ? searchTmdbPage(query)
+              .then((res) => {
+                initialPeople = res.people;
+                return res.results;
+              })
+              .catch(() => [])
           : discoverCatalog({ mediaType, genreId, providerId }).catch(() => []),
         getWatchProviders(),
       ])
@@ -50,6 +56,7 @@ export default async function ExplorePage({
       initialGenreId={genreId}
       initialProviderId={providerId}
       initialItems={initialItems}
+      initialPeople={initialPeople}
       genres={FEATURED_CATEGORIES}
       providers={providers}
     />

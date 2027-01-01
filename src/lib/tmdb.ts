@@ -5,9 +5,13 @@ import type {
   MediaDetails,
   MediaItem,
   MediaType,
+  PersonCreditItem,
+  PersonDetails,
+  PersonSearchResult,
   ProviderItem,
   SeasonSummary,
 } from "./types";
+import { dedupeAndSortPersonCredits } from "./person-helpers";
 
 const TMDB_BASE = "https://api.themoviedb.org/3";
 const TMDB_IMG_BASE = "https://image.tmdb.org/t/p";
@@ -120,9 +124,15 @@ interface TmdbRawItem {
   overview?: string;
   poster_path?: string | null;
   backdrop_path?: string | null;
+  profile_path?: string | null;
+  known_for_department?: string;
+  known_for?: TmdbRawItem[];
   release_date?: string;
   first_air_date?: string;
   vote_average?: number;
+  popularity?: number;
+  character?: string;
+  job?: string;
   genre_ids?: number[];
   genres?: Array<{ id: number; name: string }>;
 }
@@ -337,11 +347,16 @@ export async function getHomeCatalog(): Promise<HomeCatalog> {
 export async function searchTmdbPage(
   query: string,
   page = 1
-): Promise<{ results: MediaItem[]; page: number; totalPages: number }> {
+): Promise<{
+  results: MediaItem[];
+  people: PersonSearchResult[];
+  page: number;
+  totalPages: number;
+}> {
   const trimmed = query.trim();
   const safePage = Math.max(1, Math.min(500, Math.trunc(page) || 1));
   if (!trimmed || !isTmdbConfigured()) {
-    return { results: [], page: safePage, totalPages: 1 };
+    return { results: [], people: [], page: safePage, totalPages: 1 };
   }
 
   const res = await tmdbFetch<{
@@ -354,12 +369,27 @@ export async function searchTmdbPage(
     60
   );
 
+  const people: PersonSearchResult[] = res.results
+    .filter((r) => r.media_type === "person" && Boolean(r.name))
+    .slice(0, 10)
+    .map((p) => ({
+      id: p.id,
+      name: p.name ?? "Unknown",
+      knownForDepartment: p.known_for_department ?? "Acting",
+      profilePath: p.profile_path ?? null,
+      knownForTitles: (p.known_for ?? [])
+        .map((k) => k.title || k.name || "")
+        .filter(Boolean)
+        .slice(0, 2),
+    }));
+
   return {
     results: res.results
       .filter((r) => r.media_type === "movie" || r.media_type === "tv")
       .map((r) =>
         normalizeMediaItem(r, r.media_type === "tv" ? "tv" : "movie")
       ),
+    people,
     page: res.page ?? safePage,
     totalPages: Math.min(500, Math.max(1, res.total_pages ?? 1)),
   };
@@ -535,4 +565,65 @@ export async function getSeasonEpisodes(
     runtime: ep.runtime,
     airDate: ep.air_date,
   }));
+}
+
+export async function getPersonDetails(
+  personId: number
+): Promise<PersonDetails | null> {
+  if (!isTmdbConfigured()) return null;
+
+  interface TmdbPersonRaw {
+    id: number;
+    name: string;
+    biography?: string;
+    birthday?: string | null;
+    deathday?: string | null;
+    place_of_birth?: string | null;
+    known_for_department?: string;
+    profile_path?: string | null;
+    combined_credits?: {
+      cast?: TmdbRawItem[];
+      crew?: TmdbRawItem[];
+    };
+  }
+
+  const raw = await tmdbFetch<TmdbPersonRaw>(
+    `/person/${personId}`,
+    { append_to_response: "combined_credits" },
+    3600
+  );
+
+  const rawCast = raw.combined_credits?.cast ?? [];
+  const rawCrew = (raw.combined_credits?.crew ?? []).filter((c) =>
+    /director|creator|writer/i.test(c.job ?? "")
+  );
+
+  const mapped: PersonCreditItem[] = [...rawCast, ...rawCrew]
+    .filter(
+      (item) =>
+        (item.media_type === "movie" || item.media_type === "tv") &&
+        Boolean(item.poster_path || item.backdrop_path)
+    )
+    .map((item) => {
+      const mediaType: MediaType = item.media_type === "tv" ? "tv" : "movie";
+      const base = normalizeMediaItem(item, mediaType);
+      return {
+        ...base,
+        character: (item.character || item.job || "").trim(),
+        popularity: Number(item.popularity ?? 0),
+        releaseDate: item.release_date || item.first_air_date || "",
+      };
+    });
+
+  return {
+    id: raw.id,
+    name: raw.name,
+    biography: (raw.biography ?? "").trim(),
+    birthday: raw.birthday || null,
+    deathday: raw.deathday || null,
+    placeOfBirth: raw.place_of_birth || null,
+    knownForDepartment: raw.known_for_department || "Acting",
+    profilePath: raw.profile_path ?? null,
+    credits: dedupeAndSortPersonCredits(mapped, "popular"),
+  };
 }

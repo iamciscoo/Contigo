@@ -653,12 +653,13 @@ export function TitleDetailClient({
                 </h2>
                 <div className="no-scrollbar touch-rail flex gap-5 overflow-x-auto pb-2">
                   {details.cast.map((actor) => (
-                    <div
+                    <Link
                       key={actor.id}
+                      href={`/person/${actor.id}`}
                       data-gsap-item=""
-                      className="flex w-24 shrink-0 snap-start flex-col items-center text-center sm:w-28"
+                      className="btn-tactile group flex w-24 shrink-0 snap-start flex-col items-center text-center focus:outline-none sm:w-28"
                     >
-                      <div className="relative h-24 w-24 overflow-hidden rounded-full border border-white/12 bg-white/[0.06] sm:h-28 sm:w-28">
+                      <div className="relative h-24 w-24 overflow-hidden rounded-full border border-white/12 bg-white/[0.06] transition-[border-color,transform] duration-200 group-hover:scale-[1.03] group-hover:border-[#FF5C93]/65 group-focus-visible:ring-2 group-focus-visible:ring-[#FF5C93] sm:h-28 sm:w-28">
                         {actor.profilePath ? (
                           <Image
                             src={`https://image.tmdb.org/t/p/w342${actor.profilePath}`}
@@ -673,13 +674,13 @@ export function TitleDetailClient({
                           </div>
                         )}
                       </div>
-                      <p className="mt-2 line-clamp-1 text-xs font-semibold text-white/90">
+                      <p className="mt-2 line-clamp-1 text-xs font-semibold text-white/90 transition-colors group-hover:text-[#ffb3cd]">
                         {actor.name}
                       </p>
                       <p className="line-clamp-1 text-[11px] text-white/50">
                         {actor.character}
                       </p>
-                    </div>
+                    </Link>
                   ))}
                 </div>
               </section>
