@@ -550,14 +550,19 @@ export function TitleDetailClient({
                           ? `https://image.tmdb.org/t/p/w780${details.backdropPath}`
                           : null;
                       const isFallbackArt = !ep.stillPath && Boolean(stillUrl);
+                      const soloEpHref = `/watch/tv/${tmdbId}?s=${ep.seasonNumber}&e=${ep.episodeNumber}`;
 
                       return (
                         <div
                           key={ep.episodeNumber}
                           data-gsap-item=""
-                          className="episode-card glass-panel flex w-[78vw] max-w-[300px] shrink-0 snap-start flex-col justify-between overflow-hidden rounded-2xl sm:w-auto sm:max-w-none"
+                          className="episode-card glass-panel group relative flex w-[78vw] max-w-[300px] shrink-0 snap-start flex-col justify-between overflow-hidden rounded-2xl focus-within:ring-2 focus-within:ring-[#FF5C93]/60 sm:w-auto sm:max-w-none"
                         >
-                          <div>
+                          <Link
+                            href={soloEpHref}
+                            aria-label={`Watch Season ${ep.seasonNumber} Episode ${ep.episodeNumber}: ${ep.name} in Solo Mode`}
+                            className="block flex-1 focus:outline-none after:absolute after:inset-0 after:z-0"
+                          >
                             {/* 16:9 Episode Thumbnail */}
                             <div className="relative aspect-video w-full overflow-hidden bg-black/40">
                               {stillUrl ? (
@@ -589,7 +594,7 @@ export function TitleDetailClient({
                             </div>
 
                             <div className="p-4 pb-2">
-                              <p className="line-clamp-1 text-sm font-bold text-white">
+                              <p className="line-clamp-1 text-sm font-bold text-white transition-colors group-hover:text-[#ffb3cd]">
                                 {ep.name}
                               </p>
                               {ep.overview ? (
@@ -604,9 +609,9 @@ export function TitleDetailClient({
                                 </p>
                               )}
                             </div>
-                          </div>
+                          </Link>
 
-                          <div className="flex items-center gap-2 p-4 pt-3">
+                          <div className="relative z-10 flex items-center gap-2 p-4 pt-3">
                             <button
                               type="button"
                               onClick={() => launchParty(ep.episodeNumber)}
@@ -616,7 +621,7 @@ export function TitleDetailClient({
                               <span>Watch Together</span>
                             </button>
                             <Link
-                              href={`/watch/tv/${tmdbId}?s=${ep.seasonNumber}&e=${ep.episodeNumber}`}
+                              href={soloEpHref}
                               className="btn-tactile rounded-full bg-white/12 px-4 py-2 text-xs font-semibold text-white hover:bg-white/20"
                             >
                               Solo

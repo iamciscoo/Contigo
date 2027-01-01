@@ -146,12 +146,15 @@ export function PosterCard({
       </div>
 
       {/* Compact caption visible on touch/smaller viewports */}
-      <div className="mt-2 px-0.5 lg:hidden">
+      <Link
+        href={`/title/${item.mediaType}/${item.id}`}
+        className="mt-2 block px-0.5 lg:hidden"
+      >
         <p className="truncate text-xs font-semibold text-white/90">
           {item.title}
         </p>
         <p className="text-[11px] text-white/50">{item.releaseYear || " "}</p>
-      </div>
+      </Link>
     </div>
   );
 }
