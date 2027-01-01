@@ -36,8 +36,9 @@ import { AppShell } from "./AppShell";
 import { DisplayNameModal } from "./DisplayNameModal";
 import { GlassSelect } from "./GlassSelect";
 import { PartyChatPanel } from "./PartyChatPanel";
+import { PlayerErrorNotice } from "./PlayerErrorNotice";
 import { buildBeamCubeEmbedUrl } from "@/lib/beamcube";
-import { hasCustomDisplayName } from "@/lib/client-id";
+import { hasCustomDisplayName, loadLocalProfile, saveLocalProfile } from "@/lib/client-id";
 import { computeExpectedTime, formatClock } from "@/lib/sync";
 import { usePartySync } from "@/lib/use-party-sync";
 import { useTheaterFullscreen } from "@/lib/use-theater-fullscreen";
@@ -62,8 +63,16 @@ export function WatchPartyRoom({
   const router = useRouter();
   const iframeRef = useRef<HTMLIFrameElement | null>(null);
   const stageRef = useRef<HTMLDivElement | null>(null);
-  const { isTheater, toggleTheater, exitTheater } =
-    useTheaterFullscreen(stageRef);
+  const {
+    isTheater,
+    chromeHidden,
+    eyeAwake,
+    toggleTheater,
+    exitTheater,
+    hideChrome,
+    showChrome,
+    wakeEye,
+  } = useTheaterFullscreen(stageRef);
   const {
     party,
     participants,
@@ -93,6 +102,7 @@ export function WatchPartyRoom({
     sendChatMessage,
     forceResync,
     unmutePlayer,
+    clearPlayerError,
   } = usePartySync(code, iframeRef, initialSnapshot);
 
   const [copiedLink, setCopiedLink] = useState(false);
@@ -102,7 +112,6 @@ export function WatchPartyRoom({
   const [mobileChatOpen, setMobileChatOpen] = useState(false);
   const [theaterChatOpen, setTheaterChatOpen] = useState(false);
   const [theaterControlsOpen, setTheaterControlsOpen] = useState(true);
-  const [theaterChromeHidden, setTheaterChromeHidden] = useState(false);
   const [unreadCount, setUnreadCount] = useState(0);
   const seenMessagesCountRef = useRef(messages.length);
   const [scrubbing, setScrubbing] = useState<number | null>(null);
@@ -147,7 +156,6 @@ export function WatchPartyRoom({
   useEffect(() => {
     if (!isTheater) {
       setTheaterChatOpen(false);
-      setTheaterChromeHidden(false);
     } else {
       setMobileChatOpen(false);
     }
@@ -710,7 +718,7 @@ export function WatchPartyRoom({
                   : "relative overflow-hidden rounded-3xl border border-white/12 bg-black shadow-2xl shadow-black/60"
               }
             >
-              {isTheater && !theaterChromeHidden && (
+              {isTheater && !chromeHidden && (
                 <div className="flex shrink-0 items-center justify-between gap-2 border-b border-white/10 bg-[#0e0a17]/95 px-3 py-2 backdrop-blur-xl sm:px-4">
                   <div className="flex min-w-0 items-center gap-2">
                     <span className="truncate text-xs font-bold text-white sm:text-sm">
@@ -780,7 +788,7 @@ export function WatchPartyRoom({
 
                     <button
                       type="button"
-                      onClick={() => setTheaterChromeHidden(true)}
+                      onClick={hideChrome}
                       aria-label="Hide Contigo bars"
                       title="Hide Contigo bars"
                       className="btn-tactile inline-flex h-8 w-8 items-center justify-center rounded-full bg-white/10 text-white/80 hover:bg-white/18 hover:text-white"
@@ -801,46 +809,27 @@ export function WatchPartyRoom({
                 </div>
               )}
 
-              {isTheater && theaterChromeHidden && (
-                <div className="absolute right-3 top-3 z-30 flex items-center gap-1.5 rounded-full border border-white/15 bg-black/70 p-1 backdrop-blur-md">
-                  <button
-                    type="button"
-                    onClick={() => setTheaterChromeHidden(false)}
-                    aria-label="Show Contigo controls"
-                    className="btn-tactile inline-flex h-8 items-center gap-1 rounded-full px-2.5 text-[11px] font-semibold text-white/90 hover:bg-white/15"
-                  >
-                    <Eye size={14} weight="bold" className="text-[#FF5C93]" />
-                    <span>HUD</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setTheaterChromeHidden(false);
-                      setTheaterChatOpen((v) => !v);
-                    }}
-                    aria-label="Open party chat"
-                    className="btn-tactile relative inline-flex h-8 items-center gap-1 rounded-full px-2.5 text-[11px] font-semibold text-[#ffb3cd] hover:bg-white/15"
-                  >
-                    <ChatCircleDots
-                      size={14}
-                      weight="fill"
-                      className="text-[#FF5C93]"
+              {isTheater && chromeHidden && (
+                <button
+                  type="button"
+                  onClick={showChrome}
+                  onPointerEnter={wakeEye}
+                  onFocus={wakeEye}
+                  aria-label="Show Contigo controls"
+                  className={`btn-tactile absolute right-[max(0.75rem,env(safe-area-inset-right))] top-[max(0.75rem,env(safe-area-inset-top))] z-30 inline-flex h-10 w-10 items-center justify-center rounded-full border transition-[opacity,background-color,border-color,transform] duration-200 ${
+                    eyeAwake
+                      ? "border-[#FF5C93]/50 bg-[#141020]/85 text-[#FF5C93] opacity-95 shadow-lg shadow-black/65 backdrop-blur-md"
+                      : "border-white/12 bg-black/30 text-white/80 opacity-25 backdrop-blur-sm hover:opacity-90"
+                  }`}
+                >
+                  <Eye size={18} weight="bold" />
+                  {mobileChatBadge > 0 && (
+                    <span
+                      aria-hidden="true"
+                      className="absolute right-1.5 top-1.5 h-2 w-2 rounded-full bg-[#FF5C93] ring-2 ring-[#141020]"
                     />
-                    {mobileChatBadge > 0 && (
-                      <span className="inline-flex h-4 min-w-[16px] items-center justify-center rounded-full bg-[#FF5C93] px-1 text-[10px] font-extrabold text-[#16050c]">
-                        {mobileChatBadge}
-                      </span>
-                    )}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={exitTheater}
-                    aria-label="Exit Contigo Fullscreen"
-                    className="btn-tactile inline-flex h-8 w-8 items-center justify-center rounded-full bg-white/12 text-white hover:bg-white/22"
-                  >
-                    <CornersIn size={14} weight="bold" />
-                  </button>
-                </div>
+                  )}
+                </button>
               )}
 
               <div
@@ -897,7 +886,7 @@ export function WatchPartyRoom({
               </div>
 
               {/* Compact Contigo Sync Bar inside Fullscreen / iOS Theater Mode */}
-              {isTheater && !theaterChromeHidden && theaterControlsOpen && (
+              {isTheater && !chromeHidden && theaterControlsOpen && (
                 <div className="shrink-0 border-t border-white/10 bg-[#0e0a17]/95 px-3 py-2 backdrop-blur-xl sm:px-4">
                   {!party.started ? (
                     <div className="flex flex-wrap items-center justify-between gap-2">
@@ -1079,11 +1068,15 @@ export function WatchPartyRoom({
                 </div>
               )}
 
-              {playerError && (
-                <div className="shrink-0 border-t border-rose-500/30 bg-rose-950/75 px-4 py-2.5 text-xs text-rose-100">
-                  {playerError}
-                </div>
-              )}
+              <PlayerErrorNotice
+                error={playerError}
+                onDismiss={clearPlayerError}
+                onDisableSubtitles={() => {
+                  const current = loadLocalProfile();
+                  saveLocalProfile({ ...current, subtitleLang: "off" });
+                  clearPlayerError();
+                }}
+              />
 
               {streamStatus && !streamStatus.available && (
                 <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-t border-amber-400/30 bg-amber-950/80 px-4 py-2.5 text-xs text-amber-100">

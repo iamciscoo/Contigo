@@ -33,6 +33,7 @@ import {
   PROFILE_UPDATED_EVENT,
   type LocalProfile,
 } from "@/lib/client-id";
+import { initPwaInstallListener } from "@/lib/pwa-install";
 
 interface AppShellProps {
   children: ReactNode;
@@ -289,6 +290,7 @@ export function AppShell({
   const searchInputRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
+    initPwaInstallListener();
     setProfile(loadLocalProfile());
     const onUpdated = (e: Event) => {
       const detail = (e as CustomEvent<LocalProfile>).detail;
@@ -405,12 +407,12 @@ export function AppShell({
       {/* GSAP ScrollTrigger Top Reading Progress Hairline */}
       <ScrollProgressBar />
 
-      {/* Fixed Top Navigation */}
+      {/* Fixed Top Navigation (safe-area aware so iPhone Add-to-Home-Screen never collides with clock/Dynamic Island) */}
       <header
-        className={`header-bar fixed inset-x-0 top-0 z-40 px-4 sm:px-6 lg:px-12 ${
+        className={`header-bar fixed inset-x-0 top-0 z-40 pl-[max(1rem,env(safe-area-inset-left))] pr-[max(1rem,env(safe-area-inset-right))] sm:px-6 lg:px-12 ${
           scrolled
-            ? "bg-gradient-to-b from-[#0b0912]/82 via-[#0b0912]/48 to-transparent py-2.5"
-            : "py-3.5"
+            ? "bg-gradient-to-b from-[#0b0912]/88 via-[#0b0912]/55 to-transparent pb-2.5 pt-[calc(env(safe-area-inset-top)+0.625rem)]"
+            : "pb-3.5 pt-[calc(env(safe-area-inset-top)+0.875rem)]"
         }`}
       >
         <div className="mx-auto flex max-w-[1520px] items-center justify-between gap-4">
@@ -528,7 +530,9 @@ export function AppShell({
       {/* Main Content sits cleanly at z-10 above the luminous ambient layer */}
       <main
         className={`relative z-10 pb-[calc(6.25rem+env(safe-area-inset-bottom))] lg:pb-12 ${
-          fullBleedTop ? "" : "pt-20 sm:pt-[84px]"
+          fullBleedTop
+            ? ""
+            : "pt-[calc(5rem+env(safe-area-inset-top))] sm:pt-[calc(84px+env(safe-area-inset-top))]"
         }`}
       >
         {children}

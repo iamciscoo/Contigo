@@ -534,7 +534,7 @@ export function HomeClient({ catalog }: { catalog: HomeCatalog }) {
 
             <div
               ref={heroContentRef}
-              className="relative z-10 mx-auto flex w-full max-w-[1520px] flex-col justify-between gap-6 px-4 pb-10 pt-28 will-change-transform sm:px-6 lg:flex-row lg:items-end lg:px-12 lg:pb-14"
+              className="relative z-10 mx-auto flex w-full max-w-[1520px] flex-col justify-between gap-6 px-4 pb-10 pt-[calc(7rem+env(safe-area-inset-top))] will-change-transform sm:px-6 lg:flex-row lg:items-end lg:px-12 lg:pb-14"
             >
               <div
                 ref={heroSwipeRef}

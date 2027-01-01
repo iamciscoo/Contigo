@@ -333,7 +333,7 @@ export function TitleDetailClient({
 
           <div
             ref={heroContentRef}
-            className="relative z-10 mx-auto w-full max-w-[1520px] px-4 pb-10 pt-28 will-change-transform sm:px-6 lg:px-12"
+            className="relative z-10 mx-auto w-full max-w-[1520px] px-4 pb-10 pt-[calc(7rem+env(safe-area-inset-top))] will-change-transform sm:px-6 lg:px-12"
           >
             {error && (
               <div className="mb-5 flex max-w-xl items-center gap-2 rounded-2xl border border-rose-500/35 bg-rose-950/50 px-4 py-3 text-sm text-rose-100">

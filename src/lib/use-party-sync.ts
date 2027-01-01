@@ -89,6 +89,7 @@ export interface UsePartySyncResult {
   sendChatMessage: (body: string) => Promise<void>;
   forceResync: () => void;
   unmutePlayer: () => void;
+  clearPlayerError: () => void;
 }
 
 export function usePartySync(
@@ -1231,5 +1232,6 @@ export function usePartySync(
     sendChatMessage,
     forceResync,
     unmutePlayer,
+    clearPlayerError: () => setPlayerError(null),
   };
 }

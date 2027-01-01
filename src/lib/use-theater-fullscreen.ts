@@ -11,6 +11,8 @@ interface FullscreenCapableDocument extends Document {
   webkitExitFullscreen?: () => Promise<void> | void;
 }
 
+const EYE_WAKE_MS = 3200;
+
 export function getActiveFullscreenElement(
   doc: Document | null | undefined
 ): Element | null {
@@ -34,14 +36,45 @@ export function hasContainerFullscreenApi(
  * Unified Contigo Fullscreen + iOS Theater Mode hook.
  * Uses native container Fullscreen API where supported (macOS, iPadOS, Android, Desktop)
  * and seamlessly falls back to full-viewport CSS Theater Mode on iPhone Safari without
- * remounting the BeamCube iframe.
+ * remounting the BeamCube iframe. Also manages minimized Eye visibility wake-on-tap.
  */
 export function useTheaterFullscreen(
   stageRef: RefObject<HTMLDivElement | null>
 ) {
   const [isTheater, setIsTheater] = useState(false);
   const [isNativeFullscreen, setIsNativeFullscreen] = useState(false);
+  const [chromeHidden, setChromeHidden] = useState(false);
+  const [eyeAwake, setEyeAwake] = useState(false);
   const enteredNativeRef = useRef(false);
+  const wakeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const clearWakeTimer = useCallback(() => {
+    if (wakeTimerRef.current !== null) {
+      clearTimeout(wakeTimerRef.current);
+      wakeTimerRef.current = null;
+    }
+  }, []);
+
+  const wakeEye = useCallback(() => {
+    setEyeAwake(true);
+    clearWakeTimer();
+    wakeTimerRef.current = setTimeout(() => {
+      setEyeAwake(false);
+      wakeTimerRef.current = null;
+    }, EYE_WAKE_MS);
+  }, [clearWakeTimer]);
+
+  const hideChrome = useCallback(() => {
+    clearWakeTimer();
+    setEyeAwake(false);
+    setChromeHidden(true);
+  }, [clearWakeTimer]);
+
+  const showChrome = useCallback(() => {
+    clearWakeTimer();
+    setEyeAwake(false);
+    setChromeHidden(false);
+  }, [clearWakeTimer]);
 
   useEffect(() => {
     if (typeof document === "undefined") return;
@@ -49,11 +82,49 @@ export function useTheaterFullscreen(
       document.documentElement.dataset.theater = "true";
     } else {
       delete document.documentElement.dataset.theater;
+      clearWakeTimer();
+      setChromeHidden(false);
+      setEyeAwake(false);
     }
     return () => {
       delete document.documentElement.dataset.theater;
+      clearWakeTimer();
     };
-  }, [isTheater]);
+  }, [clearWakeTimer, isTheater]);
+
+  // Wake the translucent corner Eye whenever the user taps/interacts with the screen or iframe.
+  useEffect(() => {
+    if (!isTheater || !chromeHidden || typeof window === "undefined") return;
+
+    const stage = stageRef.current;
+    const onInteract = () => wakeEye();
+    const onIframeFocusBlur = () => wakeEye();
+    const onBeamCubeMessage = (e: MessageEvent) => {
+      if (e.origin !== "https://embed.beamcube.top") return;
+      if (!e.data || typeof e.data !== "object") return;
+      const msg = e.data as { player?: unknown; event?: unknown };
+      if (
+        msg.player === "beamcube" &&
+        (msg.event === "pause" ||
+          msg.event === "play" ||
+          msg.event === "seeked")
+      ) {
+        wakeEye();
+      }
+    };
+
+    stage?.addEventListener("pointerdown", onInteract, { passive: true });
+    stage?.addEventListener("touchstart", onInteract, { passive: true });
+    window.addEventListener("blur", onIframeFocusBlur);
+    window.addEventListener("message", onBeamCubeMessage);
+
+    return () => {
+      stage?.removeEventListener("pointerdown", onInteract);
+      stage?.removeEventListener("touchstart", onInteract);
+      window.removeEventListener("blur", onIframeFocusBlur);
+      window.removeEventListener("message", onBeamCubeMessage);
+    };
+  }, [chromeHidden, isTheater, stageRef, wakeEye]);
 
   useEffect(() => {
     if (typeof document === "undefined") return;
@@ -67,7 +138,6 @@ export function useTheaterFullscreen(
         enteredNativeRef.current = true;
         setIsTheater(true);
       } else if (enteredNativeRef.current) {
-        // User exited native fullscreen via Esc or OS gesture.
         enteredNativeRef.current = false;
         setIsTheater(false);
       }
@@ -83,6 +153,9 @@ export function useTheaterFullscreen(
 
   const exitTheater = useCallback(() => {
     enteredNativeRef.current = false;
+    clearWakeTimer();
+    setChromeHidden(false);
+    setEyeAwake(false);
     setIsTheater(false);
     setIsNativeFullscreen(false);
     if (typeof document === "undefined") return;
@@ -100,7 +173,7 @@ export function useTheaterFullscreen(
         // Ignore if document already left fullscreen.
       }
     }
-  }, []);
+  }, [clearWakeTimer]);
 
   const enterTheater = useCallback(() => {
     setIsTheater(true);
@@ -142,8 +215,13 @@ export function useTheaterFullscreen(
   return {
     isTheater,
     isNativeFullscreen,
+    chromeHidden,
+    eyeAwake,
     enterTheater,
     exitTheater,
     toggleTheater,
+    hideChrome,
+    showChrome,
+    wakeEye,
   };
 }

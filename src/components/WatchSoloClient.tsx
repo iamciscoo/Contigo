@@ -18,6 +18,7 @@ import {
 } from "@phosphor-icons/react";
 import { AppShell } from "./AppShell";
 import { DisplayNameModal } from "./DisplayNameModal";
+import { PlayerErrorNotice } from "./PlayerErrorNotice";
 import {
   buildBeamCubeEmbedUrl,
   parseBeamCubeMessage,
@@ -26,6 +27,7 @@ import {
   hasCustomDisplayName,
   loadLocalProfile,
   loadTabSessionId,
+  saveLocalProfile,
   type LocalProfile,
 } from "@/lib/client-id";
 import { saveLocalProgressItem } from "@/lib/local-library";
@@ -72,12 +74,19 @@ export function WatchSoloClient({
   const [switching, setSwitching] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [nameModalOpen, setNameModalOpen] = useState(false);
-  const [theaterChromeHidden, setTheaterChromeHidden] = useState(false);
   const [theaterEpisodesOpen, setTheaterEpisodesOpen] = useState(false);
 
   const stageRef = useRef<HTMLDivElement | null>(null);
-  const { isTheater, toggleTheater, exitTheater } =
-    useTheaterFullscreen(stageRef);
+  const {
+    isTheater,
+    chromeHidden,
+    eyeAwake,
+    toggleTheater,
+    exitTheater,
+    hideChrome,
+    showChrome,
+    wakeEye,
+  } = useTheaterFullscreen(stageRef);
 
   const timeRef = useRef(initialStartSec);
   const durationRef = useRef(0);
@@ -87,7 +96,6 @@ export function WatchSoloClient({
 
   useEffect(() => {
     if (!isTheater) {
-      setTheaterChromeHidden(false);
       setTheaterEpisodesOpen(false);
     }
   }, [isTheater]);
@@ -400,7 +408,7 @@ export function WatchSoloClient({
               : "relative overflow-hidden rounded-3xl border border-white/12 bg-black shadow-2xl shadow-black/65"
           }
         >
-          {isTheater && !theaterChromeHidden && (
+          {isTheater && !chromeHidden && (
             <div className="flex shrink-0 items-center justify-between gap-2 border-b border-white/10 bg-[#0e0a17]/95 px-3 py-2 backdrop-blur-xl sm:px-4">
               <div className="flex min-w-0 items-center gap-2">
                 <span className="truncate text-xs font-bold text-white sm:text-sm">
@@ -449,7 +457,7 @@ export function WatchSoloClient({
 
                 <button
                   type="button"
-                  onClick={() => setTheaterChromeHidden(true)}
+                  onClick={hideChrome}
                   aria-label="Hide Contigo bar"
                   title="Hide Contigo bar"
                   className="btn-tactile inline-flex h-8 w-8 items-center justify-center rounded-full bg-white/10 text-white/80 hover:bg-white/18 hover:text-white"
@@ -470,26 +478,21 @@ export function WatchSoloClient({
             </div>
           )}
 
-          {isTheater && theaterChromeHidden && (
-            <div className="absolute right-3 top-3 z-30 flex items-center gap-1.5 rounded-full border border-white/15 bg-black/70 p-1 backdrop-blur-md">
-              <button
-                type="button"
-                onClick={() => setTheaterChromeHidden(false)}
-                aria-label="Show Contigo controls"
-                className="btn-tactile inline-flex h-8 items-center gap-1 rounded-full px-2.5 text-[11px] font-semibold text-white/90 hover:bg-white/15"
-              >
-                <Eye size={14} weight="bold" className="text-[#ff5c93]" />
-                <span>Controls</span>
-              </button>
-              <button
-                type="button"
-                onClick={exitTheater}
-                aria-label="Exit Contigo Fullscreen"
-                className="btn-tactile inline-flex h-8 w-8 items-center justify-center rounded-full bg-white/12 text-white hover:bg-white/22"
-              >
-                <CornersIn size={14} weight="bold" />
-              </button>
-            </div>
+          {isTheater && chromeHidden && (
+            <button
+              type="button"
+              onClick={showChrome}
+              onPointerEnter={wakeEye}
+              onFocus={wakeEye}
+              aria-label="Show Contigo controls"
+              className={`btn-tactile absolute right-[max(0.75rem,env(safe-area-inset-right))] top-[max(0.75rem,env(safe-area-inset-top))] z-30 inline-flex h-10 w-10 items-center justify-center rounded-full border transition-[opacity,background-color,border-color,transform] duration-200 ${
+                eyeAwake
+                  ? "border-[#ff5c93]/50 bg-[#141020]/85 text-[#ff5c93] opacity-95 shadow-lg shadow-black/65 backdrop-blur-md"
+                  : "border-white/12 bg-black/30 text-white/80 opacity-25 backdrop-blur-sm hover:opacity-90"
+              }`}
+            >
+              <Eye size={18} weight="bold" />
+            </button>
           )}
 
           <div
@@ -584,11 +587,16 @@ export function WatchSoloClient({
             )}
           </div>
 
-          {playerError && (
-            <div className="shrink-0 border-t border-rose-500/30 bg-rose-950/75 px-4 py-2.5 text-xs text-rose-100">
-              {playerError}
-            </div>
-          )}
+          <PlayerErrorNotice
+            error={playerError}
+            onDismiss={() => setPlayerError(null)}
+            onDisableSubtitles={() => {
+              const current = loadLocalProfile();
+              saveLocalProfile({ ...current, subtitleLang: "off" });
+              setSubtitleLang("off");
+              setPlayerError(null);
+            }}
+          />
 
           {!availability.available && (
             <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-t border-amber-400/30 bg-amber-950/80 px-4 py-2.5 text-xs text-amber-100">

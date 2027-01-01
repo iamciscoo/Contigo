@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { createPortal } from "react-dom";
-import { Sparkle, UsersThree, X } from "@phosphor-icons/react";
+import { UserCircle, UsersThree, X } from "@phosphor-icons/react";
 import {
   isDefaultDisplayName,
   loadLocalProfile,
@@ -93,7 +93,7 @@ export function DisplayNameModal({
         )}
 
         <div className="inline-flex items-center gap-1.5 rounded-full bg-[#FF5C93]/15 px-3 py-1 text-[11px] font-semibold text-[#ffb3cd] ring-1 ring-[#FF5C93]/35">
-          <Sparkle size={12} weight="fill" className="text-[#FF5C93]" />
+          <UserCircle size={13} weight="fill" className="text-[#FF5C93]" />
           <span>Watch Party Profile</span>
         </div>
 
