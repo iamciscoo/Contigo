@@ -175,7 +175,7 @@ export function AdminDashboardClient({
 
   if (!authed) {
     return (
-      <div className="mx-auto max-w-md rounded-2xl border border-white/10 bg-white/[0.04] p-6 backdrop-blur-md">
+      <div className="rr-block mx-auto max-w-md rounded-2xl border border-white/10 bg-white/[0.04] p-6 backdrop-blur-md">
         <div className="mb-4 flex items-center gap-2.5">
           <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#FF5C93]/15 text-[#FF5C93]">
             <Lock className="h-5 w-5" />
@@ -213,7 +213,7 @@ export function AdminDashboardClient({
   const s = stats?.summary;
 
   return (
-    <div className="space-y-6">
+    <div className="rr-block space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="text-2xl font-extrabold tracking-tight text-white">

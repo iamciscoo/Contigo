@@ -96,11 +96,21 @@ export default function RootLayout({
       <body className="font-sans antialiased bg-[#0b0912] text-[#f6f6fa] selection:bg-[#FF5C93]/30 selection:text-white">
         {children}
         {process.env.NEXT_PUBLIC_UMAMI_WEBSITE_ID?.trim() ? (
-          <Script
-            src={process.env.NEXT_PUBLIC_UMAMI_SCRIPT_URL?.trim() || "/u/script.js"}
-            data-website-id={process.env.NEXT_PUBLIC_UMAMI_WEBSITE_ID.trim()}
-            strategy="afterInteractive"
-          />
+          <>
+            <Script
+              src={process.env.NEXT_PUBLIC_UMAMI_SCRIPT_URL?.trim() || "/u/script.js"}
+              data-website-id={process.env.NEXT_PUBLIC_UMAMI_WEBSITE_ID.trim()}
+              strategy="afterInteractive"
+            />
+            <Script
+              src={(process.env.NEXT_PUBLIC_UMAMI_SCRIPT_URL?.trim() || "/u/script.js").replace(
+                /\/[^/]+$/,
+                "/recorder.js",
+              )}
+              data-website-id={process.env.NEXT_PUBLIC_UMAMI_WEBSITE_ID.trim()}
+              strategy="lazyOnload"
+            />
+          </>
         ) : null}
       </body>
     </html>
