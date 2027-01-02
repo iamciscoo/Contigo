@@ -707,8 +707,11 @@ export async function appwriteUpdateParticipantPermission(input: {
 }): Promise<{
   notFound?: boolean;
   forbidden?: boolean;
+  error?: string;
+  party?: PartyState;
   participants?: PartyParticipant[];
   systemMessage?: PartyMessage | null;
+  serverNowMs?: number;
 }> {
   const db = getAppwriteTablesDb();
   const databaseId = getAppwriteDatabaseId();
@@ -765,6 +768,130 @@ export async function appwriteUpdateParticipantPermission(input: {
     if (!alreadyAdmin) {
       systemNote = "requested admin control";
     }
+  } else if (input.action === "claim_host") {
+    if (isHost) {
+      const participants = await listActiveParticipants(code);
+      return { participants, systemMessage: null };
+    }
+    const active = await listActiveParticipants(code);
+    const hostStillActive = active.some(
+      (p) =>
+        p.clientId === hostClientId &&
+        Date.now() - Date.parse(p.lastSeenAt) < 60_000
+    );
+    if (hostStillActive) {
+      return {
+        forbidden: true,
+        error: "The current host is still active in this room.",
+      };
+    }
+    const serverNowMs = Date.now();
+    const updatedPartyRow = await db.updateRow<Models.DefaultRow>({
+      databaseId,
+      tableId: APPWRITE_COLLECTIONS.parties,
+      rowId: code,
+      data: {
+        host_client_id: input.actorClientId,
+        host_name: input.actorDisplayName,
+        revision: Number(partyRow.revision ?? 1) + 1,
+        updated_by: input.actorDisplayName,
+      },
+    });
+    const actorRowId = makeAppwriteDocId("pp", code, input.actorClientId);
+    await db.upsertRow<Models.DefaultRow>({
+      databaseId,
+      tableId: APPWRITE_COLLECTIONS.participants,
+      rowId: actorRowId,
+      data: {
+        party_code: code,
+        client_id: input.actorClientId,
+        display_name: input.actorDisplayName,
+        is_host: true,
+        is_admin: true,
+        control_requested: false,
+        ready_to_play: false,
+        last_seen_ms: serverNowMs,
+      },
+    });
+    const [participants, systemMessage] = await Promise.all([
+      listActiveParticipants(code),
+      createMessageRow(
+        code,
+        input.actorClientId,
+        input.actorDisplayName,
+        "claimed host while the previous host was away",
+        "system"
+      ),
+    ]);
+    return {
+      party: mapAppwritePartyDoc(updatedPartyRow),
+      participants,
+      systemMessage,
+      serverNowMs,
+    };
+  } else if (input.action === "transfer_host") {
+    if (!isHost) {
+      return { forbidden: true };
+    }
+    const targetId = (input.targetClientId ?? "").trim();
+    if (!targetId || targetId === hostClientId) {
+      const participants = await listActiveParticipants(code);
+      return { participants, systemMessage: null };
+    }
+    const serverNowMs = Date.now();
+    const targetRowId = makeAppwriteDocId("pp", code, targetId);
+    const oldHostRowId = makeAppwriteDocId("pp", code, hostClientId);
+    let targetName = "Viewer";
+    try {
+      const targetDoc = await db.updateRow<Models.DefaultRow>({
+        databaseId,
+        tableId: APPWRITE_COLLECTIONS.participants,
+        rowId: targetRowId,
+        data: { is_host: true, is_admin: true, control_requested: false },
+      });
+      if (targetDoc.display_name) targetName = String(targetDoc.display_name);
+    } catch (err) {
+      if (isNotFound(err)) {
+        const participants = await listActiveParticipants(code);
+        return { participants, systemMessage: null };
+      }
+      throw err;
+    }
+    await db
+      .updateRow<Models.DefaultRow>({
+        databaseId,
+        tableId: APPWRITE_COLLECTIONS.participants,
+        rowId: oldHostRowId,
+        data: { is_host: false, is_admin: true },
+      })
+      .catch(() => {});
+    const updatedPartyRow = await db.updateRow<Models.DefaultRow>({
+      databaseId,
+      tableId: APPWRITE_COLLECTIONS.parties,
+      rowId: code,
+      data: {
+        host_client_id: targetId,
+        host_name: targetName,
+        revision: Number(partyRow.revision ?? 1) + 1,
+        updated_by: input.actorDisplayName,
+      },
+    });
+    const [participants, systemMessage] = await Promise.all([
+      listActiveParticipants(code),
+      createMessageRow(
+        code,
+        input.actorClientId,
+        input.actorDisplayName,
+        `made ${targetName} the room host`,
+        "system"
+      ),
+    ]);
+    return {
+      party: mapAppwritePartyDoc(updatedPartyRow),
+      participants,
+      systemMessage,
+      serverNowMs,
+    };
   } else {
     if (!isHost) {
       return { forbidden: true };

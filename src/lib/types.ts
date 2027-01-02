@@ -182,7 +182,13 @@ export type PartyStateAction =
   | "seek"
   | "media";
 
-export type PartyPermissionAction = "request" | "grant" | "revoke" | "dismiss";
+export type PartyPermissionAction =
+  | "request"
+  | "grant"
+  | "revoke"
+  | "dismiss"
+  | "claim_host"
+  | "transfer_host";
 
 export interface PartyMessage {
   id: number;

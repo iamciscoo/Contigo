@@ -23,7 +23,7 @@ export default async function AdminPage() {
 
   return (
     <AppShell>
-      <main className="mx-auto max-w-6xl px-4 pb-24 pt-24 sm:px-6 lg:px-8">
+      <main className="mx-auto max-w-7xl px-4 pb-28 pt-24 sm:px-6 lg:px-10">
         <AdminDashboardClient
           configured={configured}
           initialAuthenticated={authenticated}

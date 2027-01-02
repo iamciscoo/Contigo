@@ -8,6 +8,8 @@ const ALLOWED_ACTIONS = new Set<PartyPermissionAction>([
   "grant",
   "revoke",
   "dismiss",
+  "claim_host",
+  "transfer_host",
 ]);
 
 export async function POST(
@@ -73,11 +75,16 @@ export async function POST(
     }
     if (result.forbidden) {
       return NextResponse.json(
-        { error: "Only the room host can manage admin permissions." },
+        {
+          error:
+            result.error ?? "Only the room host can manage admin permissions.",
+        },
         { status: 403 }
       );
     }
     return NextResponse.json({
+      ...(result.party ? { party: result.party } : {}),
+      ...(result.serverNowMs ? { serverNowMs: result.serverNowMs } : {}),
       participants: result.participants ?? [],
       systemMessage: result.systemMessage ?? null,
     });

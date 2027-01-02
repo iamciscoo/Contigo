@@ -10,7 +10,7 @@ import {
   normalizeRoomCode,
   notifyPartyEvent,
 } from "./db";
-import { canControlRoom, evaluateReadyGate, formatClock } from "./sync";
+import { canControlRoom, formatClock } from "./sync";
 import type {
   FavoriteItem,
   MediaType,
@@ -391,19 +391,25 @@ export async function pgUpdateParticipantPermission(input: {
 }): Promise<{
   notFound?: boolean;
   forbidden?: boolean;
+  error?: string;
+  party?: PartyState;
   participants?: PartyParticipant[];
   systemMessage?: PartyMessage | null;
+  serverNowMs?: number;
 }> {
   const code = normalizeRoomCode(input.code);
+  const serverNowMs = Date.now();
   const pool = getPool();
   const partyRes = await pool.query(
-    "SELECT host_client_id FROM public.parties WHERE code = $1",
+    "SELECT * FROM public.parties WHERE code = $1",
     [code]
   );
   if (partyRes.rowCount === 0) return { notFound: true };
 
-  const hostClientId = String(partyRes.rows[0].host_client_id);
+  const currentParty = mapPartyRow(partyRes.rows[0]);
+  const hostClientId = currentParty.hostClientId;
   const isHost = hostClientId === input.actorClientId;
+  let updatedParty: PartyState | undefined;
   let systemNote = "";
 
   if (input.action === "request") {
@@ -419,6 +425,92 @@ export async function pgUpdateParticipantPermission(input: {
       [code, input.actorClientId, input.actorDisplayName]
     );
     systemNote = "requested admin control";
+  } else if (input.action === "claim_host") {
+    if (isHost) {
+      const participants = await getActiveParticipants(code);
+      return { party: currentParty, participants, systemMessage: null, serverNowMs };
+    }
+    // Reject claim if the current host was seen online within the last 60 seconds.
+    const hostActive = await pool.query(
+      `SELECT 1 FROM public.party_participants
+       WHERE party_code = $1 AND client_id = $2
+         AND last_seen_at > now() - interval '60 seconds'`,
+      [code, hostClientId]
+    );
+    if (hostActive.rowCount && hostActive.rowCount > 0) {
+      return {
+        forbidden: true,
+        error: "The current host is still active in this room.",
+      };
+    }
+
+    const [pUpd] = await Promise.all([
+      pool.query(
+        `UPDATE public.parties
+         SET host_client_id = $2, host_name = $3, revision = revision + 1, updated_by = $3
+         WHERE code = $1
+         RETURNING *`,
+        [code, input.actorClientId, input.actorDisplayName]
+      ),
+      pool.query(
+        `UPDATE public.party_participants
+         SET is_host = false
+         WHERE party_code = $1 AND client_id <> $2`,
+        [code, input.actorClientId]
+      ),
+      pool.query(
+        `INSERT INTO public.party_participants (party_code, client_id, display_name, is_host, is_admin, control_requested, ready_to_play, last_seen_at)
+         VALUES ($1, $2, $3, true, true, false, false, now())
+         ON CONFLICT (party_code, client_id)
+         DO UPDATE SET display_name = excluded.display_name, is_host = true, is_admin = true, control_requested = false, last_seen_at = now()`,
+        [code, input.actorClientId, input.actorDisplayName]
+      ),
+    ]);
+    updatedParty = mapPartyRow(pUpd.rows[0]);
+    systemNote = "claimed host while the previous host was away";
+  } else if (input.action === "transfer_host") {
+    if (!isHost) {
+      return { forbidden: true };
+    }
+    const targetId = (input.targetClientId ?? "").trim();
+    if (!targetId || targetId === hostClientId) {
+      const participants = await getActiveParticipants(code);
+      return { participants, systemMessage: null };
+    }
+    const targetRes = await pool.query(
+      `SELECT display_name FROM public.party_participants
+       WHERE party_code = $1 AND client_id = $2`,
+      [code, targetId]
+    );
+    if (targetRes.rowCount === 0) {
+      const participants = await getActiveParticipants(code);
+      return { participants, systemMessage: null };
+    }
+    const targetName = String(targetRes.rows[0].display_name || "Viewer");
+
+    const [pUpd] = await Promise.all([
+      pool.query(
+        `UPDATE public.parties
+         SET host_client_id = $2, host_name = $3, revision = revision + 1, updated_by = $4
+         WHERE code = $1
+         RETURNING *`,
+        [code, targetId, targetName, input.actorDisplayName]
+      ),
+      pool.query(
+        `UPDATE public.party_participants
+         SET is_host = false, is_admin = true
+         WHERE party_code = $1 AND client_id = $2`,
+        [code, hostClientId]
+      ),
+      pool.query(
+        `UPDATE public.party_participants
+         SET is_host = true, is_admin = true, control_requested = false
+         WHERE party_code = $1 AND client_id = $2`,
+        [code, targetId]
+      ),
+    ]);
+    updatedParty = mapPartyRow(pUpd.rows[0]);
+    systemNote = `made ${targetName} the room host`;
   } else {
     if (!isHost) {
       return { forbidden: true };
@@ -463,14 +555,27 @@ export async function pgUpdateParticipantPermission(input: {
     systemMessage = mapMessageRow(msgRes.rows[0]);
   }
 
-  await Promise.all([
+  const notifyCalls: Array<Promise<void>> = [
     notifyPartyEvent(code, { type: "presence", participants }),
-    ...(systemMessage
-      ? [notifyPartyEvent(code, { type: "message", message: systemMessage })]
-      : []),
-  ]);
+  ];
+  if (updatedParty) {
+    notifyCalls.push(
+      notifyPartyEvent(code, {
+        type: "state",
+        party: updatedParty,
+        participants,
+        serverNowMs,
+      })
+    );
+  }
+  if (systemMessage) {
+    notifyCalls.push(
+      notifyPartyEvent(code, { type: "message", message: systemMessage })
+    );
+  }
+  await Promise.all(notifyCalls);
 
-  return { participants, systemMessage };
+  return { party: updatedParty, participants, systemMessage, serverNowMs };
 }
 
 export async function pgHeartbeatPresence(input: {
@@ -526,43 +631,6 @@ export async function pgRemovePresence(input: {
   );
   const participants = await getActiveParticipants(code);
   await notifyPartyEvent(code, { type: "presence", participants });
-
-  const partyRes = await pool.query(
-    "SELECT * FROM public.parties WHERE code = $1",
-    [code]
-  );
-  if (partyRes.rowCount && partyRes.rowCount > 0) {
-    const current = mapPartyRow(partyRes.rows[0]);
-    const gate = evaluateReadyGate(participants);
-    if (!current.started && gate.allReady) {
-      const serverNowMs = Date.now();
-      const upd = await pool.query(
-        `UPDATE public.parties
-         SET started = true, is_playing = true, state_updated_at = $2, revision = revision + 1
-         WHERE code = $1
-         RETURNING *`,
-        [code, serverNowMs]
-      );
-      const startedParty = mapPartyRow(upd.rows[0]);
-      const msgRes = await pool.query(
-        `INSERT INTO public.party_messages (party_code, client_id, display_name, body, kind)
-         VALUES ($1, 'system', 'Contigo', 'All remaining viewers are ready. Starting together!', 'system')
-         RETURNING *`,
-        [code]
-      );
-      await notifyPartyEvent(code, {
-        type: "state",
-        party: startedParty,
-        participants,
-        serverNowMs,
-      });
-      await notifyPartyEvent(code, {
-        type: "message",
-        message: mapMessageRow(msgRes.rows[0]),
-      });
-    }
-  }
-
   return { participants };
 }
 

@@ -14,6 +14,46 @@ export const PROFILE_UPDATED_EVENT = "contigo:profile-updated";
 
 const STORAGE_KEY = "contigo.profile.v1";
 const SESSION_KEY = "contigo.tabSession.v1";
+const HOSTED_ROOMS_KEY = "contigo.hostedRooms.v1";
+
+export function saveHostedRoomClientId(
+  roomCode: string,
+  hostClientId: string
+): void {
+  if (typeof window === "undefined" || !roomCode || !hostClientId) return;
+  try {
+    const raw = window.localStorage.getItem(HOSTED_ROOMS_KEY);
+    const parsed = raw ? (JSON.parse(raw) as Record<string, string>) : {};
+    const next: Record<string, string> =
+      parsed && typeof parsed === "object" ? { ...parsed } : {};
+    const key = roomCode.toUpperCase().replace(/[^A-Z0-9]/g, "");
+    if (!key) return;
+    delete next[key];
+    next[key] = hostClientId;
+    const entries = Object.entries(next).slice(-20);
+    window.localStorage.setItem(
+      HOSTED_ROOMS_KEY,
+      JSON.stringify(Object.fromEntries(entries))
+    );
+  } catch {
+    // Ignore storage quota errors.
+  }
+}
+
+export function getHostedRoomClientId(roomCode: string): string | null {
+  if (typeof window === "undefined" || !roomCode) return null;
+  try {
+    const raw = window.localStorage.getItem(HOSTED_ROOMS_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as Record<string, string>;
+    const key = roomCode.toUpperCase().replace(/[^A-Z0-9]/g, "");
+    return typeof parsed?.[key] === "string" && parsed[key].trim()
+      ? parsed[key].trim()
+      : null;
+  } catch {
+    return null;
+  }
+}
 
 function randomClientId(): string {
   if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {

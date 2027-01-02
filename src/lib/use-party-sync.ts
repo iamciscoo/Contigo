@@ -11,9 +11,11 @@ import {
 } from "./appwrite-config";
 import { parseBeamCubeMessage, sendBeamCubeCommand } from "./beamcube";
 import {
+  getHostedRoomClientId,
   loadLocalProfile,
   loadTabSessionId,
   PROFILE_UPDATED_EVENT,
+  saveHostedRoomClientId,
   type LocalProfile,
 } from "./client-id";
 import { saveLocalProgressItem } from "./local-library";
@@ -79,6 +81,8 @@ export interface UsePartySyncResult {
   isAdmin: boolean;
   canControl: boolean;
   controlRequested: boolean;
+  hostMissing: boolean;
+  claimHostWaitSec: number;
   sendPlaybackAction: (
     action: Exclude<PartyStateAction, "media">,
     positionSec: number,
@@ -153,6 +157,10 @@ export function usePartySync(
   const [mutedForAutoplay, setMutedForAutoplay] = useState(false);
   const [playerError, setPlayerError] = useState<string | null>(null);
   const [permissionNotice, setPermissionNotice] = useState<string | null>(null);
+  const [hostMissingSinceMs, setHostMissingSinceMs] = useState<number | null>(
+    null
+  );
+  const [claimHostWaitSec, setClaimHostWaitSec] = useState(60);
 
   const partyRef = useRef<PartyState | null>(party);
   const participantsRef = useRef<PartyParticipant[]>(participants);
@@ -200,7 +208,20 @@ export function usePartySync(
 
   useEffect(() => {
     const loaded = loadLocalProfile();
-    const tabId = loadTabSessionId();
+    const savedHostId = getHostedRoomClientId(code);
+    const snapshotParticipants = initialSnapshot?.participants ?? [];
+    const snapshotHostId = initialSnapshot?.party.hostClientId;
+    // Automatically reclaim Host identity when reopening a room you created in a new tab,
+    // unless that host ID is already actively connected in another open tab.
+    const savedHostIsCurrentlyOpen =
+      Boolean(savedHostId) &&
+      snapshotParticipants.some((p) => p.clientId === savedHostId);
+    const shouldReclaimHost =
+      Boolean(savedHostId) &&
+      savedHostId === snapshotHostId &&
+      !savedHostIsCurrentlyOpen;
+
+    const tabId = shouldReclaimHost && savedHostId ? savedHostId : loadTabSessionId();
     setProfile(loaded);
     setSessionId(tabId);
     profileRef.current = loaded;
@@ -214,7 +235,8 @@ export function usePartySync(
     window.addEventListener(PROFILE_UPDATED_EVENT, onProfileUpdated);
     return () =>
       window.removeEventListener(PROFILE_UPDATED_EVENT, onProfileUpdated);
-  }, []);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [code]);
 
   const activeClientId = sessionId || profile.clientId;
   const isHost = useMemo(
@@ -237,6 +259,45 @@ export function usePartySync(
   useEffect(() => {
     canControlRef.current = canControl;
   }, [canControl]);
+
+  // Remember rooms we host in localStorage so closing & reopening the tab reclaims Host seamlessly.
+  useEffect(() => {
+    if (isHost && party?.hostClientId && code) {
+      saveHostedRoomClientId(code, party.hostClientId);
+    }
+  }, [code, isHost, party?.hostClientId]);
+
+  const hostPresentInRoom = useMemo(
+    () =>
+      Boolean(
+        isHost ||
+          participants.some(
+            (p) => p.isHost || p.clientId === party?.hostClientId
+          )
+      ),
+    [isHost, participants, party?.hostClientId]
+  );
+
+  // Track when the room host has disconnected so remaining viewers see a 60s Claim Host fallback.
+  useEffect(() => {
+    if (!party || hostPresentInRoom) {
+      setHostMissingSinceMs(null);
+      setClaimHostWaitSec(60);
+      return;
+    }
+    setHostMissingSinceMs((prev) => prev ?? Date.now());
+  }, [hostPresentInRoom, party]);
+
+  useEffect(() => {
+    if (hostMissingSinceMs === null) return;
+    const update = () => {
+      const elapsedSec = Math.floor((Date.now() - hostMissingSinceMs) / 1000);
+      setClaimHostWaitSec(Math.max(0, 60 - elapsedSec));
+    };
+    update();
+    const timer = window.setInterval(update, 1000);
+    return () => window.clearInterval(timer);
+  }, [hostMissingSinceMs]);
 
   useEffect(() => {
     mutedForAutoplayRef.current = mutedForAutoplay;
@@ -1016,6 +1077,26 @@ export function usePartySync(
         if (data.error) showPermissionNotice(data.error);
         return;
       }
+      if (data.party) {
+        lastRevisionRef.current = Math.max(
+          lastRevisionRef.current,
+          data.party.revision
+        );
+        setParty(data.party);
+        partyRef.current = data.party;
+        if (
+          data.party.hostClientId ===
+          (sessionIdRef.current || currentProfile.clientId)
+        ) {
+          saveHostedRoomClientId(code, data.party.hostClientId);
+        }
+        broadcastToSupabase({
+          type: "state",
+          party: data.party,
+          participants: data.participants,
+          serverNowMs: data.serverNowMs ?? Date.now(),
+        });
+      }
       if (data.participants) {
         setParticipants(data.participants);
         broadcastToSupabase({
@@ -1409,6 +1490,8 @@ export function usePartySync(
     isAdmin,
     canControl,
     controlRequested,
+    hostMissing: Boolean(party && !hostPresentInRoom),
+    claimHostWaitSec,
     sendPlaybackAction,
     changeMedia,
     managePermission,

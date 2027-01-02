@@ -114,6 +114,8 @@ export function WatchPartyRoom({
     isAdmin,
     canControl,
     controlRequested,
+    hostMissing,
+    claimHostWaitSec,
     sendPlaybackAction,
     changeMedia,
     managePermission,
@@ -133,6 +135,7 @@ export function WatchPartyRoom({
   const [subOffsetSec, setSubOffsetSec] = useState(0);
   const [subSize, setSubSize] = useState<SubtitleSize>("md");
   const [requestingControl, setRequestingControl] = useState(false);
+  const [claimingHost, setClaimingHost] = useState(false);
   const [nameConfirmed, setNameConfirmed] = useState(false);
   const [mobileChatOpen, setMobileChatOpen] = useState(false);
   const [theaterChatOpen, setTheaterChatOpen] = useState(false);
@@ -350,6 +353,16 @@ export function WatchPartyRoom({
       await managePermission("request");
     } finally {
       setRequestingControl(false);
+    }
+  }
+
+  async function handleClaimHost() {
+    if (claimingHost || isHost || claimHostWaitSec > 0) return;
+    setClaimingHost(true);
+    try {
+      await managePermission("claim_host");
+    } finally {
+      setClaimingHost(false);
     }
   }
 
@@ -725,6 +738,34 @@ export function WatchPartyRoom({
           <div className="popover-enter flex items-center gap-2.5 rounded-2xl border border-[#FF5C93]/35 bg-[#FF5C93]/14 px-4 py-2.5 text-xs font-medium text-[#ffb3cd]">
             <LockSimple size={15} weight="fill" className="shrink-0 text-[#FF5C93]" />
             <span>{permissionNotice}</span>
+          </div>
+        )}
+
+        {hostMissing && !isHost && (
+          <div className="popover-enter glass-panel flex flex-wrap items-center justify-between gap-3 rounded-2xl border-amber-400/35 bg-amber-500/[0.08] px-4 py-3 text-xs">
+            <div className="flex min-w-0 items-center gap-2.5 text-amber-100">
+              <Crown size={16} weight="fill" className="shrink-0 text-amber-300" />
+              <span>
+                {claimHostWaitSec > 0
+                  ? `${party.hostName} disconnected. Claim Host unlocks in ${claimHostWaitSec}s.`
+                  : `${party.hostName} left the room. Take over hosting to control playback.`}
+              </span>
+            </div>
+            <button
+              type="button"
+              disabled={claimingHost || claimHostWaitSec > 0}
+              onClick={handleClaimHost}
+              className="btn-tactile inline-flex h-8 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full bg-white px-4 text-xs font-bold text-[#07070b] hover:bg-white/90 disabled:opacity-50"
+            >
+              <Crown size={13} weight="fill" className="text-amber-500" />
+              <span>
+                {claimingHost
+                  ? "Claiming..."
+                  : claimHostWaitSec > 0
+                    ? `Claim in ${claimHostWaitSec}s`
+                    : "Claim Host"}
+              </span>
+            </button>
           </div>
         )}
 
@@ -1284,8 +1325,8 @@ export function WatchPartyRoom({
             {/* Host/Admin Start Card (before playback starts) OR Live Sync Controls (once started) */}
             {!party.started ? (
               <div className="glass-panel rounded-3xl border-[#FF5C93]/25 p-5 sm:p-6">
-                <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
-                  <div className="space-y-1">
+                <div className="flex flex-col justify-between gap-4 lg:flex-row lg:items-center">
+                  <div className="min-w-0 flex-1 space-y-1">
                     <p className="text-sm font-bold text-white">
                       {canControl
                         ? "Ready to start the movie?"
@@ -1298,15 +1339,15 @@ export function WatchPartyRoom({
                     </p>
                   </div>
 
-                  <div className="flex flex-wrap items-center gap-2.5">
+                  <div className="flex shrink-0 flex-wrap items-center gap-2.5 sm:flex-nowrap">
                     {canControl ? (
                       <button
                         type="button"
                         disabled={actionBusy}
                         onClick={handlePrimaryButton}
-                        className="btn-tactile sync-pulse inline-flex h-12 shrink-0 items-center gap-2.5 whitespace-nowrap rounded-full bg-white px-6 text-sm font-bold text-[#07070b] shadow-lg hover:bg-white/90 disabled:opacity-60"
+                        className="btn-tactile sync-pulse inline-flex h-11 shrink-0 items-center gap-2 whitespace-nowrap rounded-full bg-white px-5 text-xs font-bold text-[#07070b] shadow-lg hover:bg-white/90 disabled:opacity-60 sm:h-12 sm:px-6 sm:text-sm"
                       >
-                        <Play size={17} weight="fill" />
+                        <Play size={16} weight="fill" />
                         <span>Start for Everyone</span>
                       </button>
                     ) : (
@@ -1314,7 +1355,7 @@ export function WatchPartyRoom({
                         type="button"
                         disabled={requestingControl || controlRequested}
                         onClick={handleRequestControl}
-                        className={`btn-tactile inline-flex h-11 items-center gap-2 rounded-full px-5 text-xs font-bold ${
+                        className={`btn-tactile inline-flex h-11 shrink-0 items-center gap-2 whitespace-nowrap rounded-full px-5 text-xs font-bold ${
                           controlRequested
                             ? "border border-[#FF5C93]/40 bg-[#FF5C93]/15 text-[#ffb3cd]"
                             : "bg-white text-[#07070b] hover:bg-white/90"
@@ -1323,7 +1364,7 @@ export function WatchPartyRoom({
                         <HandWaving size={16} weight="fill" />
                         <span>
                           {controlRequested
-                            ? "Waiting for Host Approval..."
+                            ? "Waiting for Approval..."
                             : "Request Control"}
                         </span>
                       </button>
@@ -1332,7 +1373,7 @@ export function WatchPartyRoom({
                     <button
                       type="button"
                       onClick={openWhatsAppInvite}
-                      className="btn-tactile inline-flex h-11 items-center gap-1.5 rounded-full border border-emerald-400/35 bg-emerald-500/15 px-4 text-xs font-semibold text-emerald-200 hover:bg-emerald-500/25"
+                      className="btn-tactile inline-flex h-11 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border border-emerald-400/35 bg-emerald-500/15 px-4 text-xs font-semibold text-emerald-200 hover:bg-emerald-500/25 sm:h-12"
                     >
                       <WhatsappLogo size={15} weight="fill" className="text-emerald-400" />
                       <span>Invite on WhatsApp</span>

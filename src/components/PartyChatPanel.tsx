@@ -369,23 +369,36 @@ export function PartyChatPanel({
                 {isMe && <span className="text-[10px] opacity-70">(you)</span>}
 
                 {canToggleRole && (
-                  <button
-                    type="button"
-                    disabled={busyMemberId === p.clientId}
-                    onClick={() =>
-                      handleRoleAction(
-                        p.isAdmin ? "revoke" : "grant",
-                        p.clientId
-                      )
-                    }
-                    className={`btn-tactile ml-0.5 rounded-full px-2 py-0.5 text-[10px] font-semibold transition-colors disabled:opacity-50 ${
-                      p.isAdmin
-                        ? "bg-white/12 text-white/75 hover:bg-rose-500/25 hover:text-rose-200"
-                        : "bg-[#FF5C93]/20 text-[#ffb3cd] hover:bg-[#FF5C93]/35"
-                    }`}
-                  >
-                    {p.isAdmin ? "Revoke" : "Give Admin"}
-                  </button>
+                  <>
+                    <button
+                      type="button"
+                      disabled={busyMemberId === p.clientId}
+                      onClick={() =>
+                        handleRoleAction(
+                          p.isAdmin ? "revoke" : "grant",
+                          p.clientId
+                        )
+                      }
+                      className={`btn-tactile ml-0.5 rounded-full px-2 py-0.5 text-[10px] font-semibold transition-colors disabled:opacity-50 ${
+                        p.isAdmin
+                          ? "bg-white/12 text-white/75 hover:bg-rose-500/25 hover:text-rose-200"
+                          : "bg-[#FF5C93]/20 text-[#ffb3cd] hover:bg-[#FF5C93]/35"
+                      }`}
+                    >
+                      {p.isAdmin ? "Revoke" : "Give Admin"}
+                    </button>
+                    <button
+                      type="button"
+                      disabled={busyMemberId === p.clientId}
+                      onClick={() =>
+                        handleRoleAction("transfer_host", p.clientId)
+                      }
+                      title={`Transfer host crown to ${p.displayName}`}
+                      className="btn-tactile rounded-full bg-amber-400/15 px-2 py-0.5 text-[10px] font-semibold text-amber-200 transition-colors hover:bg-amber-400/28 disabled:opacity-50"
+                    >
+                      Make Host
+                    </button>
+                  </>
                 )}
               </span>
             );

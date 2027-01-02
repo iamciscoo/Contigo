@@ -6,6 +6,7 @@ import Link from "next/link";
 import {
   ArrowClockwise,
   ArrowSquareOut,
+  ArrowUpRight,
   ChartBar,
   ChatCircle,
   Clock,
@@ -18,6 +19,7 @@ import {
   SignOut,
   Users,
 } from "@phosphor-icons/react";
+import { ContigoLogo } from "@/components/ContigoLogo";
 import { buildTitleHref, buildWatchHref } from "@/lib/media-slug";
 import type { MediaType } from "@/lib/types";
 
@@ -200,11 +202,17 @@ export function AdminDashboardClient({
 
   if (!configured) {
     return (
-      <div className="rr-block mx-auto max-w-md rounded-2xl border border-white/10 bg-white/[0.04] p-6 text-center">
-        <Lock className="mx-auto mb-3 h-7 w-7 text-[#FF5C93]" />
-        <h1 className="text-lg font-bold text-white">Admin Not Configured</h1>
-        <p className="mt-2 text-sm text-white/65">
-          Set an `ADMIN_PASSWORD` (at least 8 characters) in your server environment to enable the live `/admin` panel.
+      <div className="rr-block mx-auto max-w-md rounded-3xl border border-white/10 bg-[#14101f]/80 p-7 text-center shadow-2xl backdrop-blur-xl">
+        <div className="mx-auto mb-3.5 flex h-12 w-12 items-center justify-center rounded-2xl bg-[#FF5C93]/14 text-[#FF5C93]">
+          <Lock className="h-6 w-6" weight="fill" />
+        </div>
+        <h1 className="text-lg font-bold tracking-tight text-white">
+          Admin Not Configured
+        </h1>
+        <p className="mt-2 text-xs leading-relaxed text-white/60">
+          Set an <code className="font-mono text-white/85">ADMIN_PASSWORD</code>{" "}
+          (at least 8 characters) in your server environment to unlock the live
+          operations panel.
         </p>
       </div>
     );
@@ -212,37 +220,52 @@ export function AdminDashboardClient({
 
   if (!authed) {
     return (
-      <div className="rr-block mx-auto max-w-md rounded-2xl border border-white/10 bg-white/[0.04] p-6 backdrop-blur-md">
-        <div className="mb-4 flex items-center gap-2.5">
-          <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#FF5C93]/15 text-[#FF5C93]">
-            <Lock className="h-5 w-5" />
+      <div className="rr-block mx-auto mt-6 max-w-sm">
+        <div className="popover-enter relative overflow-hidden rounded-3xl border border-white/12 bg-[#14101f]/85 p-7 shadow-[0_28px_80px_rgba(0,0,0,0.65)] backdrop-blur-2xl">
+          <div className="pointer-events-none absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-[#FF5C93]/70 to-transparent" />
+          <div className="mb-6 flex items-center gap-3">
+            <ContigoLogo size={40} showWordmark={false} />
+            <div>
+              <h1 className="text-lg font-extrabold tracking-tight text-white">
+                Contigo Admin
+              </h1>
+              <p className="text-xs text-white/55">
+                Live operations &amp; audience telemetry
+              </p>
+            </div>
           </div>
-          <div>
-            <h1 className="text-lg font-bold text-white">Contigo Admin</h1>
-            <p className="text-xs text-white/60">Enter your server admin password</p>
-          </div>
+          <form onSubmit={handleLogin} className="space-y-3.5">
+            <div className="space-y-1.5">
+              <label
+                htmlFor="admin-password"
+                className="block text-[11px] font-semibold uppercase tracking-wider text-white/55"
+              >
+                Server Password
+              </label>
+              <input
+                id="admin-password"
+                type="password"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                placeholder="Enter admin password"
+                autoComplete="current-password"
+                autoFocus
+                required
+                className="h-12 w-full rounded-2xl border border-white/14 bg-black/45 px-4 text-base text-white placeholder:text-white/35 transition-[border-color,background-color] duration-150 focus:border-[#FF5C93]/80 focus:bg-black/60 focus:outline-none sm:text-sm"
+              />
+            </div>
+            {authError ? (
+              <p className="text-xs font-medium text-[#ff8ab4]">{authError}</p>
+            ) : null}
+            <button
+              type="submit"
+              disabled={submitting}
+              className="btn-tactile inline-flex h-12 w-full items-center justify-center rounded-2xl bg-[#FF5C93] px-4 text-sm font-bold text-white shadow-lg shadow-[#FF5C93]/20 hover:bg-[#ff4987] disabled:opacity-60"
+            >
+              {submitting ? "Unlocking..." : "Unlock Console"}
+            </button>
+          </form>
         </div>
-        <form onSubmit={handleLogin} className="space-y-3">
-          <input
-            type="password"
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-            placeholder="Admin password"
-            autoComplete="current-password"
-            required
-            className="w-full rounded-xl border border-white/15 bg-black/40 px-4 py-3 text-base text-white placeholder:text-white/40 focus:border-[#FF5C93] focus:outline-none"
-          />
-          {authError ? (
-            <p className="text-xs text-[#ff8ab4]">{authError}</p>
-          ) : null}
-          <button
-            type="submit"
-            disabled={submitting}
-            className="w-full rounded-xl bg-[#FF5C93] px-4 py-3 text-sm font-semibold text-white transition-[background-color,transform] duration-150 ease-out hover:bg-[#ff4685] active:scale-[0.97] disabled:opacity-60"
-          >
-            {submitting ? "Signing in..." : "Unlock Dashboard"}
-          </button>
-        </form>
       </div>
     );
   }
@@ -256,139 +279,166 @@ export function AdminDashboardClient({
 
   return (
     <div className="rr-block space-y-6">
-      {/* Command Header */}
-      <header className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-white/10 bg-white/[0.03] px-5 py-4 backdrop-blur-md">
-        <div className="space-y-1">
-          <div className="flex items-center gap-2.5">
-            <span className="relative flex h-2.5 w-2.5">
-              <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400/75" />
-              <span className="relative inline-flex h-2.5 w-2.5 rounded-full bg-emerald-400" />
-            </span>
-            <h1 className="text-xl font-extrabold tracking-tight text-white sm:text-2xl">
-              Contigo Operations
-            </h1>
+      {/* Crisp Operations Top Bar */}
+      <header className="relative overflow-hidden rounded-3xl border border-white/10 bg-[#14101f]/75 px-5 py-4 shadow-xl shadow-black/30 backdrop-blur-xl sm:px-6">
+        <div className="pointer-events-none absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-[#FF5C93]/55 to-transparent" />
+        <div className="flex flex-wrap items-center justify-between gap-4">
+          <div className="space-y-1">
+            <div className="flex items-center gap-2.5">
+              <span className="relative flex h-2.5 w-2.5">
+                <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400/75" />
+                <span className="relative inline-flex h-2.5 w-2.5 rounded-full bg-emerald-400" />
+              </span>
+              <h1 className="text-xl font-extrabold tracking-tight text-white sm:text-2xl">
+                Operations Console
+              </h1>
+              <span className="hidden rounded-full border border-white/10 bg-white/[0.05] px-2.5 py-0.5 font-mono text-[10px] font-medium text-white/60 sm:inline-block">
+                30s live
+              </span>
+            </div>
+            <p className="text-xs text-white/50">
+              PostgreSQL 16 + Umami telemetry
+              {stats ? ` · updated ${formatRelative(stats.generatedAt)}` : ""}
+            </p>
           </div>
-          <p className="text-xs text-white/55">
-            Live titles, traffic, and Watch Party telemetry. Refreshes every 30s
-            {stats ? ` (updated ${formatRelative(stats.generatedAt)})` : ""}
-          </p>
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
-          {stats?.analyticsUrl ? (
-            <a
-              href={stats.analyticsUrl}
-              target="_blank"
-              rel="noreferrer"
-              className="inline-flex items-center gap-1.5 rounded-full border border-[#FF5C93]/40 bg-[#FF5C93]/15 px-3.5 py-2 text-xs font-semibold text-[#FFB3CD] transition-[background-color,border-color,transform] duration-150 ease-out hover:bg-[#FF5C93]/25 active:scale-[0.97]"
+
+          <div className="flex flex-wrap items-center gap-2">
+            {stats?.analyticsUrl ? (
+              <a
+                href={stats.analyticsUrl}
+                target="_blank"
+                rel="noreferrer"
+                className="btn-tactile inline-flex h-9 items-center gap-1.5 rounded-full border border-[#FF5C93]/45 bg-[#FF5C93]/16 px-4 text-xs font-semibold text-[#FFB3CD] hover:bg-[#FF5C93]/26"
+              >
+                <ChartBar className="h-3.5 w-3.5" weight="fill" />
+                <span>Umami Analytics</span>
+                <ArrowSquareOut className="h-3.5 w-3.5 opacity-80" />
+              </a>
+            ) : null}
+            <button
+              type="button"
+              onClick={loadStats}
+              disabled={loading}
+              aria-label="Refresh metrics"
+              className="btn-tactile inline-flex h-9 items-center gap-1.5 rounded-full border border-white/12 bg-white/[0.06] px-3.5 text-xs font-medium text-white hover:bg-white/12 disabled:opacity-60"
             >
-              <ChartBar className="h-3.5 w-3.5" weight="bold" />
-              Umami Dashboard
-              <ArrowSquareOut className="h-3 w-3" />
-            </a>
-          ) : null}
-          <button
-            type="button"
-            onClick={loadStats}
-            disabled={loading}
-            className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-white/[0.06] px-3.5 py-2 text-xs font-medium text-white transition-[background-color,transform] duration-150 ease-out hover:bg-white/12 active:scale-[0.97]"
-          >
-            <ArrowClockwise className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`} />
-            Refresh
-          </button>
-          <button
-            type="button"
-            onClick={handleLogout}
-            className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-white/[0.04] px-3.5 py-2 text-xs font-medium text-white/75 transition-[background-color,color,transform] duration-150 ease-out hover:bg-white/10 hover:text-white active:scale-[0.97]"
-          >
-            <SignOut className="h-3.5 w-3.5" />
-            Sign Out
-          </button>
+              <ArrowClockwise
+                className={`h-3.5 w-3.5 ${loading ? "animate-[spin_650ms_linear_infinite]" : ""}`}
+              />
+              <span>Refresh</span>
+            </button>
+            <button
+              type="button"
+              onClick={handleLogout}
+              className="btn-tactile inline-flex h-9 items-center gap-1.5 rounded-full border border-white/10 bg-white/[0.03] px-3.5 text-xs font-medium text-white/70 hover:bg-white/10 hover:text-white"
+            >
+              <SignOut className="h-3.5 w-3.5" />
+              <span>Sign Out</span>
+            </button>
+          </div>
         </div>
       </header>
 
       {error ? (
-        <div className="rounded-xl border border-red-400/30 bg-red-500/10 p-4 text-sm text-red-200">
+        <div className="rounded-2xl border border-rose-400/35 bg-rose-500/12 px-4 py-3 text-xs font-medium text-rose-100">
           {error}
         </div>
       ) : null}
 
-      {/* Top 4 KPI Cards */}
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <StatCard
+      {/* 4-Tile Precision KPI Strip */}
+      <div className="grid grid-cols-2 gap-3.5 lg:grid-cols-4">
+        <MetricTile
+          accent
           icon={<Pulse className="h-4 w-4 text-[#FF5C93]" weight="bold" />}
-          label="Live Visitors (5m)"
+          label="Live Now (5m)"
           value={t ? `${t.online5m}` : s ? `${s.activeParticipants}` : "..."}
-          sub={
+          detail={
             s
               ? `${s.activeParticipants} in ${s.activeRooms} active ${s.activeRooms === 1 ? "room" : "rooms"}`
-              : ""
+              : "Connecting..."
           }
         />
-        <StatCard
-          icon={<Eye className="h-4 w-4 text-[#FF5C93]" weight="bold" />}
-          label="24h Traffic"
+        <MetricTile
+          icon={<Eye className="h-4 w-4 text-white/70" weight="bold" />}
+          label="24h Pageviews"
           value={t ? `${t.pageviews24h}` : "..."}
-          sub={
+          detail={
             t
-              ? `${t.visitors24h} unique visitors${t.avgTtfbMs ? ` | ${t.avgTtfbMs}ms TTFB` : ""}`
+              ? `${t.visitors24h} unique${t.avgTtfbMs ? ` · ${t.avgTtfbMs}ms TTFB` : ""}`
               : "Umami DB unavailable"
           }
         />
-        <StatCard
-          icon={<Users className="h-4 w-4 text-[#FF5C93]" />}
+        <MetricTile
+          icon={<Users className="h-4 w-4 text-white/70" weight="fill" />}
           label="Watch Parties"
           value={s ? `${s.totalParties}` : "..."}
-          sub={s ? `${s.parties24h} created in last 24h` : ""}
+          detail={s ? `${s.parties24h} started in last 24h` : ""}
         />
-        <StatCard
-          icon={<Clock className="h-4 w-4 text-[#FF5C93]" />}
-          label="Tracked Watch Time"
+        <MetricTile
+          icon={<Clock className="h-4 w-4 text-white/70" weight="bold" />}
+          label="Watch Time"
           value={s ? `${s.totalWatchHours}h` : "..."}
-          sub={s ? `${s.uniqueViewers} viewers | ${s.totalFavorites} saved` : ""}
+          detail={s ? `${s.uniqueViewers} viewers · ${s.totalFavorites} saved` : ""}
         />
       </div>
 
-      {/* Primary Two-Column Layout: Actual Titles Viewed + Live Readable Stream */}
+      {/* Traffic Sources Strip (shown cleanly when external referrers exist) */}
+      {t && t.topReferrers.length > 0 ? (
+        <div className="flex flex-wrap items-center gap-2 rounded-2xl border border-white/[0.08] bg-white/[0.025] px-4 py-2.5">
+          <span className="inline-flex items-center gap-1.5 pr-1 text-[11px] font-semibold uppercase tracking-wider text-white/45">
+            <Globe className="h-3.5 w-3.5 text-[#FF5C93]" />
+            Top Sources (24h)
+          </span>
+          {t.topReferrers.map((ref) => (
+            <span
+              key={ref.domain}
+              className="inline-flex items-center gap-1.5 rounded-full border border-white/10 bg-black/35 px-3 py-1 text-xs text-white/80"
+            >
+              <span className="truncate max-w-[180px]">{ref.domain}</span>
+              <strong className="font-mono text-[11px] text-[#FFB3CD] tabular-nums">
+                {ref.visitors}
+              </strong>
+            </span>
+          ))}
+        </div>
+      ) : null}
+
+      {/* Primary Asymmetric Bento Workspace */}
       <div className="grid gap-5 xl:grid-cols-12">
-        <section className="rounded-2xl border border-white/10 bg-white/[0.03] p-5 xl:col-span-7">
-          <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+        {/* Left: Ranked Most Viewed Movies & Shows */}
+        <section className="rounded-3xl border border-white/10 bg-[#14101f]/65 p-5 backdrop-blur-xl xl:col-span-7">
+          <div className="mb-4 flex items-center justify-between gap-2">
             <div>
-              <h2 className="flex items-center gap-2 text-sm font-bold text-white">
+              <h2 className="flex items-center gap-2 text-sm font-bold tracking-tight text-white">
                 <FilmSlate className="h-4 w-4 text-[#FF5C93]" weight="fill" />
                 Most Viewed Movies &amp; Shows (24h)
               </h2>
-              <p className="mt-0.5 text-[11px] text-white/50">
-                Resolved directly from live page traffic (watch + details combined)
+              <p className="mt-0.5 text-[11px] text-white/45">
+                Resolved live titles combining player opens and detail views
               </p>
             </div>
-            {t && t.topReferrers.length > 0 ? (
-              <div className="flex flex-wrap items-center gap-1.5">
-                {t.topReferrers.slice(0, 3).map((ref) => (
-                  <span
-                    key={ref.domain}
-                    className="inline-flex items-center gap-1 rounded-full border border-white/10 bg-white/[0.05] px-2.5 py-0.5 text-[11px] text-white/75"
-                  >
-                    <Globe className="h-3 w-3 text-[#FF5C93]" />
-                    {ref.domain}
-                    <strong className="font-mono text-white">{ref.visitors}</strong>
-                  </span>
-                ))}
-              </div>
-            ) : null}
+            <span className="rounded-full bg-white/[0.06] px-2.5 py-1 font-mono text-[11px] text-white/60 tabular-nums">
+              Top {stats?.viewedTitles.length ?? 0}
+            </span>
           </div>
 
           {!stats || stats.viewedTitles.length === 0 ? (
-            <p className="rounded-xl border border-dashed border-white/10 p-6 text-center text-sm text-white/50">
-              No movie or series views recorded in the last 24 hours yet.
-            </p>
+            <div className="rounded-2xl border border-dashed border-white/10 py-12 text-center text-xs text-white/45">
+              No movie or series traffic recorded in the last 24 hours yet.
+            </div>
           ) : (
-            <ul className="space-y-2.5">
+            <ul className="space-y-2">
               {stats.viewedTitles.map((item, idx) => {
                 const barPct = Math.max(
-                  6,
+                  5,
                   Math.round((item.uniqueVisitors / maxViewedVisitors) * 100)
                 );
                 const href = buildTitleHref(item.mediaType, item.tmdbId, item.title);
+                const watchHref = buildWatchHref(
+                  item.mediaType,
+                  item.tmdbId,
+                  item.title
+                );
                 const posterUrl = item.posterPath
                   ? `https://image.tmdb.org/t/p/w185${item.posterPath}`
                   : null;
@@ -396,21 +446,23 @@ export function AdminDashboardClient({
                 return (
                   <li
                     key={`${item.mediaType}-${item.tmdbId}`}
-                    className="group relative overflow-hidden rounded-xl border border-white/[0.07] bg-white/[0.02] p-2.5 transition-[border-color,background-color] duration-150 hover:border-white/15 hover:bg-white/[0.04]"
+                    className="group relative overflow-hidden rounded-2xl border border-white/[0.07] bg-white/[0.025] px-3 py-2.5 transition-[border-color,background-color] duration-150 ease-[var(--ease-out)] hover:border-white/16 hover:bg-white/[0.045]"
                   >
-                    <div
-                      className="pointer-events-none absolute inset-y-0 left-0 bg-gradient-to-r from-[#FF5C93]/14 to-transparent"
-                      style={{ width: `${barPct}%` }}
-                    />
-                    <div className="relative flex items-center gap-3">
-                      <span className="w-5 shrink-0 text-center font-mono text-xs font-bold text-white/40 tabular-nums">
+                    <div className="flex items-center gap-3">
+                      <span
+                        className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full font-mono text-[11px] font-bold tabular-nums ${
+                          idx === 0
+                            ? "bg-[#FF5C93]/22 text-[#FFB3CD]"
+                            : "bg-white/[0.05] text-white/45"
+                        }`}
+                      >
                         {idx + 1}
                       </span>
 
                       <Link
                         href={href}
                         prefetch={false}
-                        className="relative h-12 w-8 shrink-0 overflow-hidden rounded-md border border-white/10 bg-white/[0.06]"
+                        className="relative h-12 w-8 shrink-0 overflow-hidden rounded-lg border border-white/12 bg-white/[0.06]"
                       >
                         {posterUrl ? (
                           <Image
@@ -428,42 +480,52 @@ export function AdminDashboardClient({
                           <Link
                             href={href}
                             prefetch={false}
-                            className="truncate text-sm font-semibold text-white hover:text-[#FFB3CD]"
+                            className="truncate text-sm font-semibold text-white transition-colors hover:text-[#FFB3CD]"
                           >
                             {item.title}
                           </Link>
-                          <span className="shrink-0 rounded-md bg-white/[0.08] px-1.5 py-0.5 text-[10px] font-medium uppercase tracking-wide text-white/70">
-                            {item.mediaType === "tv" ? "Series" : "Movie"}
+                          <span className="shrink-0 rounded-md bg-white/[0.07] px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-white/60">
+                            {item.mediaType === "tv" ? "TV" : "Film"}
                           </span>
                           {item.releaseYear ? (
-                            <span className="hidden shrink-0 text-[11px] text-white/45 sm:inline">
+                            <span className="hidden shrink-0 font-mono text-[11px] text-white/40 sm:inline">
                               {item.releaseYear}
                             </span>
                           ) : null}
                         </div>
-                        <div className="mt-1 flex flex-wrap items-center gap-2 text-[11px] text-white/55">
-                          <span className="inline-flex items-center gap-1 text-[#FFB3CD]">
+
+                        <div className="mt-1 flex items-center gap-2.5 text-[11px] text-white/50 tabular-nums">
+                          <span className="inline-flex items-center gap-1 font-medium text-[#FFB3CD]">
                             <Play className="h-3 w-3" weight="fill" />
                             {item.watchViews} watch
                           </span>
-                          <span>|</span>
+                          <span className="text-white/25">·</span>
                           <span>{item.detailViews} details</span>
                           <Link
-                            href={buildWatchHref(item.mediaType, item.tmdbId, item.title)}
+                            href={watchHref}
                             prefetch={false}
-                            className="ml-auto hidden text-white/45 hover:text-white sm:inline"
+                            className="ml-auto hidden items-center gap-0.5 text-white/40 transition-colors hover:text-white sm:inline-flex"
                           >
-                            Open player
+                            <span>Player</span>
+                            <ArrowUpRight className="h-3 w-3" />
                           </Link>
+                        </div>
+
+                        {/* Crisp hairline popularity bar */}
+                        <div className="mt-2 h-1 w-full overflow-hidden rounded-full bg-white/[0.06]">
+                          <div
+                            className="h-full rounded-full bg-gradient-to-r from-[#FF5C93] to-[#ffb3cd]/80"
+                            style={{ width: `${barPct}%` }}
+                          />
                         </div>
                       </div>
 
-                      <div className="shrink-0 text-right tabular-nums">
-                        <div className="text-sm font-bold text-white">
+                      <div className="shrink-0 pl-1 text-right tabular-nums">
+                        <div className="text-base font-extrabold text-white">
                           {item.uniqueVisitors}
                         </div>
-                        <div className="text-[10px] text-white/45">
-                          {item.uniqueVisitors === 1 ? "visitor" : "visitors"}
+                        <div className="text-[10px] text-white/40">
+                          {item.uniqueVisitors === 1 ? "viewer" : "viewers"}
                         </div>
                       </div>
                     </div>
@@ -474,133 +536,146 @@ export function AdminDashboardClient({
           )}
         </section>
 
-        {/* Live Readable Title Feed */}
-        <section className="flex flex-col rounded-2xl border border-white/10 bg-white/[0.03] p-5 xl:col-span-5">
-          <div className="mb-4">
-            <h2 className="flex items-center gap-2 text-sm font-bold text-white">
-              <Pulse className="h-4 w-4 text-[#FF5C93]" weight="bold" />
-              Live Title Feed
-            </h2>
-            <p className="mt-0.5 text-[11px] text-white/50">
-              Latest movies and series visitors are opening right now
-            </p>
-          </div>
-
-          {!stats || stats.recentViews.length === 0 ? (
-            <p className="rounded-xl border border-dashed border-white/10 p-6 text-center text-sm text-white/50">
-              Waiting for incoming movie or show views.
-            </p>
-          ) : (
-            <ul className="divide-y divide-white/[0.06] overflow-y-auto pr-1 xl:max-h-[540px]">
-              {stats.recentViews.map((ev, i) => (
-                <li
-                  key={`${ev.createdAt}-${ev.tmdbId}-${i}`}
-                  className="flex items-center gap-3 py-2.5 first:pt-0 last:pb-0"
-                >
-                  <span
-                    className={`inline-flex shrink-0 items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-semibold ${
-                      ev.kind === "watch"
-                        ? "bg-[#FF5C93]/20 text-[#FFB3CD]"
-                        : "bg-white/10 text-white/75"
-                    }`}
-                  >
-                    {ev.kind === "watch" ? "Watch" : "Info"}
-                  </span>
-                  <div className="min-w-0 flex-1">
-                    <Link
-                      href={buildTitleHref(ev.mediaType, ev.tmdbId, ev.title)}
-                      prefetch={false}
-                      className="block truncate text-xs font-semibold text-white hover:text-[#FFB3CD]"
-                    >
-                      {ev.title}
-                    </Link>
-                    <p className="text-[10px] text-white/45">
-                      {ev.mediaType === "tv" ? "Series" : "Movie"}
-                      {ev.referrer ? ` via ${ev.referrer}` : ""}
-                    </p>
-                  </div>
-                  <span className="shrink-0 font-mono text-[11px] text-white/45 tabular-nums">
-                    {formatRelative(ev.createdAt)}
-                  </span>
-                </li>
-              ))}
-            </ul>
-          )}
-        </section>
-      </div>
-
-      {/* Live Active Watch Rooms */}
-      <section className="rounded-2xl border border-white/10 bg-white/[0.03] p-5">
-        <div className="mb-3 flex items-center justify-between">
-          <h2 className="flex items-center gap-2 text-sm font-bold text-white">
-            <Users className="h-4 w-4 text-[#FF5C93]" />
-            Live Active Watch Rooms
-          </h2>
-          <span className="rounded-full bg-white/[0.07] px-2.5 py-0.5 font-mono text-xs font-semibold text-white/80 tabular-nums">
-            {stats?.activeRooms.length ?? 0} live
-          </span>
-        </div>
-
-        {!stats || stats.activeRooms.length === 0 ? (
-          <p className="text-sm text-white/50">
-            No active Watch Party rooms in the last 4 minutes.
-          </p>
-        ) : (
-          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-            {stats.activeRooms.map((r) => (
-              <div
-                key={r.code}
-                className="rounded-xl border border-white/10 bg-white/[0.03] p-3.5"
+        {/* Right Column: Active Watch Rooms + Live Readable Title Stream */}
+        <div className="space-y-5 xl:col-span-5">
+          {/* Active Watch Rooms */}
+          <section className="rounded-3xl border border-white/10 bg-[#14101f]/65 p-5 backdrop-blur-xl">
+            <div className="mb-3.5 flex items-center justify-between">
+              <h2 className="flex items-center gap-2 text-sm font-bold tracking-tight text-white">
+                <Users className="h-4 w-4 text-[#FF5C93]" weight="fill" />
+                Active Watch Rooms
+              </h2>
+              <span
+                className={`rounded-full px-2.5 py-0.5 font-mono text-[11px] font-semibold tabular-nums ${
+                  (stats?.activeRooms.length ?? 0) > 0
+                    ? "bg-emerald-500/18 text-emerald-300"
+                    : "bg-white/[0.06] text-white/50"
+                }`}
               >
-                <div className="flex items-center justify-between gap-2">
+                {stats?.activeRooms.length ?? 0} live
+              </span>
+            </div>
+
+            {!stats || stats.activeRooms.length === 0 ? (
+              <p className="rounded-2xl border border-dashed border-white/10 px-4 py-5 text-center text-xs text-white/45">
+                No active Watch Party rooms right now.
+              </p>
+            ) : (
+              <div className="space-y-2.5">
+                {stats.activeRooms.map((r) => (
                   <Link
+                    key={r.code}
                     href={`/party/${r.code}`}
                     prefetch={false}
-                    className="font-mono text-xs font-bold text-[#FFB3CD] hover:underline"
+                    className="btn-tactile block rounded-2xl border border-white/10 bg-white/[0.03] p-3.5 hover:border-[#FF5C93]/40 hover:bg-white/[0.05]"
                   >
-                    {r.code}
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-mono text-xs font-bold tracking-wider text-[#FFB3CD]">
+                        ROOM {r.code}
+                      </span>
+                      <span
+                        className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-semibold ${
+                          r.isPlaying
+                            ? "bg-emerald-500/16 text-emerald-300"
+                            : "bg-white/10 text-white/70"
+                        }`}
+                      >
+                        <span
+                          className={`h-1.5 w-1.5 rounded-full ${
+                            r.isPlaying ? "bg-emerald-400" : "bg-white/50"
+                          }`}
+                        />
+                        {r.isPlaying ? "Playing" : r.started ? "Paused" : "Waiting"}
+                      </span>
+                    </div>
+                    <p className="mt-1.5 truncate text-sm font-semibold text-white">
+                      {r.title}
+                    </p>
+                    <div className="mt-2 flex items-center justify-between text-[11px] text-white/55">
+                      <span className="truncate pr-2">
+                        <strong className="text-white">{r.activeCount}</strong>{" "}
+                        · {r.members}
+                      </span>
+                      <span className="shrink-0 font-mono tabular-nums">
+                        {formatDuration(r.positionSec)}
+                      </span>
+                    </div>
                   </Link>
-                  <span
-                    className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${
-                      r.isPlaying
-                        ? "bg-emerald-500/15 text-emerald-300"
-                        : "bg-white/10 text-white/70"
-                    }`}
-                  >
-                    {r.isPlaying ? "Playing" : r.started ? "Paused" : "Lobby"}
-                  </span>
-                </div>
-                <p className="mt-1.5 truncate text-sm font-semibold text-white">
-                  {r.title}
-                </p>
-                <div className="mt-2 flex items-center justify-between text-[11px] text-white/55">
-                  <span className="truncate pr-2">
-                    <strong className="text-white">{r.activeCount}</strong> ({r.members})
-                  </span>
-                  <span className="shrink-0 font-mono tabular-nums">
-                    {formatDuration(r.positionSec)}
-                  </span>
-                </div>
+                ))}
               </div>
-            ))}
-          </div>
-        )}
-      </section>
+            )}
+          </section>
 
-      {/* Secondary Tabbed Operations Panel */}
-      <section className="rounded-2xl border border-white/10 bg-white/[0.03] p-5">
-        <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-          <div className="inline-flex rounded-full border border-white/10 bg-black/30 p-1">
+          {/* Live Title Activity Stream */}
+          <section className="rounded-3xl border border-white/10 bg-[#14101f]/65 p-5 backdrop-blur-xl">
+            <div className="mb-3.5">
+              <h2 className="flex items-center gap-2 text-sm font-bold tracking-tight text-white">
+                <Pulse className="h-4 w-4 text-[#FF5C93]" weight="bold" />
+                Live Title Stream
+              </h2>
+              <p className="mt-0.5 text-[11px] text-white/45">
+                Real-time movies and series opened by visitors
+              </p>
+            </div>
+
+            {!stats || stats.recentViews.length === 0 ? (
+              <p className="rounded-2xl border border-dashed border-white/10 px-4 py-6 text-center text-xs text-white/45">
+                Waiting for incoming movie or show views.
+              </p>
+            ) : (
+              <ul className="divide-y divide-white/[0.06] overflow-y-auto pr-1 xl:max-h-[420px]">
+                {stats.recentViews.map((ev, i) => (
+                  <li
+                    key={`${ev.createdAt}-${ev.tmdbId}-${i}`}
+                    className="flex items-center gap-3 py-2.5 first:pt-0 last:pb-0"
+                  >
+                    <span
+                      className={`inline-flex w-12 shrink-0 justify-center rounded-full py-0.5 text-[10px] font-semibold ${
+                        ev.kind === "watch"
+                          ? "bg-[#FF5C93]/20 text-[#FFB3CD]"
+                          : "bg-white/[0.08] text-white/70"
+                      }`}
+                    >
+                      {ev.kind === "watch" ? "Watch" : "Info"}
+                    </span>
+                    <div className="min-w-0 flex-1">
+                      <Link
+                        href={buildTitleHref(ev.mediaType, ev.tmdbId, ev.title)}
+                        prefetch={false}
+                        className="block truncate text-xs font-semibold text-white transition-colors hover:text-[#FFB3CD]"
+                      >
+                        {ev.title}
+                      </Link>
+                      <p className="truncate text-[10px] text-white/45">
+                        {ev.mediaType === "tv" ? "Series" : "Movie"}
+                        {ev.referrer ? ` · via ${ev.referrer}` : ""}
+                      </p>
+                    </div>
+                    <span className="shrink-0 font-mono text-[10px] text-white/40 tabular-nums">
+                      {formatRelative(ev.createdAt)}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
+        </div>
+      </div>
+
+      {/* Bottom Segmented Operations Console */}
+      <section className="rounded-3xl border border-white/10 bg-[#14101f]/65 p-5 backdrop-blur-xl">
+        <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
+          <div className="inline-flex flex-wrap gap-1 rounded-2xl border border-white/10 bg-black/40 p-1">
             {(
               [
                 {
                   id: "progress",
-                  label: "Saved Watch Progress",
+                  label: "Saved Progress",
                   count: stats?.topTitles.length ?? 0,
                 },
                 {
                   id: "parties",
-                  label: "Recent Watch Parties",
+                  label: "Recent Parties",
                   count: stats?.recentParties.length ?? 0,
                 },
                 {
@@ -616,16 +691,16 @@ export function AdminDashboardClient({
                   key={tab.id}
                   type="button"
                   onClick={() => setOpsTab(tab.id)}
-                  className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-semibold transition-[background-color,color,transform] duration-150 ease-out active:scale-[0.97] ${
+                  className={`btn-tactile inline-flex items-center gap-1.5 rounded-xl px-3.5 py-1.5 text-xs font-semibold ${
                     active
-                      ? "bg-[#FF5C93] text-white"
-                      : "text-white/65 hover:text-white"
+                      ? "bg-[#FF5C93] text-white shadow-sm"
+                      : "text-white/60 hover:text-white"
                   }`}
                 >
                   <span>{tab.label}</span>
                   <span
-                    className={`rounded-full px-1.5 py-0.2 font-mono text-[10px] tabular-nums ${
-                      active ? "bg-black/20 text-white" : "bg-white/10 text-white/60"
+                    className={`rounded-full px-1.5 font-mono text-[10px] tabular-nums ${
+                      active ? "bg-black/20 text-white" : "bg-white/10 text-white/55"
                     }`}
                   >
                     {tab.count}
@@ -638,7 +713,7 @@ export function AdminDashboardClient({
 
         {opsTab === "progress" && (
           !stats || stats.topTitles.length === 0 ? (
-            <p className="text-sm text-white/50">No watch progress recorded yet.</p>
+            <p className="text-xs text-white/45">No watch progress recorded yet.</p>
           ) : (
             <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
               {stats.topTitles.map((item) => (
@@ -646,18 +721,18 @@ export function AdminDashboardClient({
                   key={`${item.mediaType}-${item.tmdbId}`}
                   href={buildTitleHref(item.mediaType, item.tmdbId, item.title)}
                   prefetch={false}
-                  className="flex items-center justify-between gap-3 rounded-xl border border-white/[0.07] bg-white/[0.02] px-3.5 py-2.5 transition-[border-color,background-color] duration-150 hover:border-white/15 hover:bg-white/[0.05]"
+                  className="btn-tactile flex items-center justify-between gap-3 rounded-2xl border border-white/[0.07] bg-white/[0.025] px-4 py-3 hover:border-white/18 hover:bg-white/[0.05]"
                 >
                   <div className="min-w-0">
                     <p className="truncate text-xs font-semibold text-white">
                       {item.title}
                     </p>
-                    <p className="text-[11px] text-white/45">
+                    <p className="mt-0.5 text-[11px] text-white/45">
                       {item.mediaType === "tv" ? "Series" : "Movie"}
                     </p>
                   </div>
                   <div className="shrink-0 text-right font-mono text-[11px] text-white/75 tabular-nums">
-                    <div>{item.watchers} saved</div>
+                    <div className="font-semibold text-white">{item.watchers} saved</div>
                     <div className="text-white/45">avg {item.avgMinutes}m</div>
                   </div>
                 </Link>
@@ -668,55 +743,56 @@ export function AdminDashboardClient({
 
         {opsTab === "parties" && (
           !stats || stats.recentParties.length === 0 ? (
-            <p className="text-sm text-white/50">No rooms created yet.</p>
+            <p className="text-xs text-white/45">No rooms created yet.</p>
           ) : (
-            <div className="overflow-x-auto">
-              <table className="w-full text-left text-xs">
-                <thead className="border-b border-white/10 text-white/50">
-                  <tr>
-                    <th className="py-2 pr-3">Code</th>
-                    <th className="py-2 pr-3">Title</th>
-                    <th className="py-2 pr-3">Host</th>
-                    <th className="py-2 pr-3">Position</th>
-                    <th className="py-2">Created</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-white/5">
-                  {stats.recentParties.map((p) => (
-                    <tr key={p.code}>
-                      <td className="py-2.5 pr-3 font-mono font-semibold text-[#FFB3CD]">
-                        {p.code}
-                      </td>
-                      <td className="py-2.5 pr-3 text-white">{p.title}</td>
-                      <td className="py-2.5 pr-3 text-white/75">{p.hostName}</td>
-                      <td className="py-2.5 pr-3 font-mono text-white/75 tabular-nums">
-                        {formatDuration(p.positionSec)}
-                      </td>
-                      <td className="py-2.5 text-white/55 tabular-nums">
-                        {formatRelative(p.createdAt)}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
+            <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
+              {stats.recentParties.map((p) => (
+                <Link
+                  key={p.code}
+                  href={`/party/${p.code}`}
+                  prefetch={false}
+                  className="btn-tactile rounded-2xl border border-white/[0.07] bg-white/[0.025] p-3.5 hover:border-white/18 hover:bg-white/[0.05]"
+                >
+                  <div className="flex items-center justify-between text-[11px]">
+                    <span className="font-mono font-bold text-[#FFB3CD]">
+                      {p.code}
+                    </span>
+                    <span className="font-mono text-white/45 tabular-nums">
+                      {formatRelative(p.createdAt)}
+                    </span>
+                  </div>
+                  <p className="mt-1 truncate text-xs font-semibold text-white">
+                    {p.title}
+                  </p>
+                  <div className="mt-1.5 flex items-center justify-between text-[11px] text-white/50">
+                    <span className="truncate pr-2">Host: {p.hostName}</span>
+                    <span className="shrink-0 font-mono tabular-nums">
+                      {formatDuration(p.positionSec)}
+                    </span>
+                  </div>
+                </Link>
+              ))}
             </div>
           )
         )}
 
         {opsTab === "chats" && (
           !stats || stats.recentChats.length === 0 ? (
-            <p className="text-sm text-white/50">No human chat messages yet.</p>
+            <p className="text-xs text-white/45">No human chat messages yet.</p>
           ) : (
             <ul className="divide-y divide-white/[0.06] text-xs">
               {stats.recentChats.map((c) => (
-                <li key={c.id} className="py-2.5 first:pt-0 last:pb-0">
+                <li key={c.id} className="py-3 first:pt-0 last:pb-0">
                   <div className="flex items-center justify-between text-[11px] text-white/50">
                     <span className="inline-flex items-center gap-1.5">
-                      <ChatCircle className="h-3.5 w-3.5 text-[#FF5C93]" />
-                      <strong className="text-[#FFB3CD]">{c.displayName}</strong> in{" "}
-                      <span className="font-mono">{c.partyCode}</span>
+                      <ChatCircle className="h-3.5 w-3.5 text-[#FF5C93]" weight="fill" />
+                      <strong className="text-[#FFB3CD]">{c.displayName}</strong>
+                      <span className="text-white/35">in</span>
+                      <span className="font-mono text-white/75">{c.partyCode}</span>
                     </span>
-                    <span className="tabular-nums">{formatRelative(c.createdAt)}</span>
+                    <span className="font-mono tabular-nums">
+                      {formatRelative(c.createdAt)}
+                    </span>
                   </div>
                   <p className="mt-1 pl-5 text-white/85">{c.body}</p>
                 </li>
@@ -729,27 +805,41 @@ export function AdminDashboardClient({
   );
 }
 
-function StatCard({
+function MetricTile({
   icon,
   label,
   value,
-  sub,
+  detail,
+  accent = false,
 }: {
   icon: React.ReactNode;
   label: string;
   value: string;
-  sub: string;
+  detail: string;
+  accent?: boolean;
 }) {
   return (
-    <div className="rounded-2xl border border-white/10 bg-white/[0.03] p-4">
-      <div className="flex items-center justify-between text-xs text-white/60">
-        <span>{label}</span>
-        {icon}
+    <div
+      className={`relative overflow-hidden rounded-3xl border p-5 backdrop-blur-xl ${
+        accent
+          ? "border-[#FF5C93]/30 bg-gradient-to-b from-[#FF5C93]/[0.11] to-[#14101f]/75"
+          : "border-white/10 bg-[#14101f]/65"
+      }`}
+    >
+      <div className="flex items-center justify-between">
+        <span className="text-[11px] font-semibold uppercase tracking-wider text-white/50">
+          {label}
+        </span>
+        <span className="flex h-7 w-7 items-center justify-center rounded-xl bg-white/[0.06]">
+          {icon}
+        </span>
       </div>
-      <div className="mt-2 text-2xl font-extrabold tracking-tight text-white tabular-nums">
+      <div className="mt-3 text-3xl font-extrabold tracking-tight text-white tabular-nums">
         {value}
       </div>
-      {sub ? <div className="mt-0.5 text-[11px] text-white/50">{sub}</div> : null}
+      {detail ? (
+        <div className="mt-1 truncate text-[11px] text-white/50">{detail}</div>
+      ) : null}
     </div>
   );
 }

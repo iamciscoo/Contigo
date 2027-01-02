@@ -142,8 +142,11 @@ export function updateParticipantPermission(input: {
 }): Promise<{
   notFound?: boolean;
   forbidden?: boolean;
+  error?: string;
+  party?: PartyState;
   participants?: PartyParticipant[];
   systemMessage?: PartyMessage | null;
+  serverNowMs?: number;
 }> {
   return getStorageBackend() === "appwrite"
     ? appwriteUpdateParticipantPermission(input)
