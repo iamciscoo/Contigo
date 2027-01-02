@@ -30,18 +30,20 @@ export default function ContinueWatchingPage() {
 
   useEffect(() => {
     const local = readLocalProgress();
+    const profile = loadLocalProfile();
     if (local.length > 0) {
       setItems(local);
       setLoading(false);
-      return;
+      if (!profile.syncLinked) return;
     }
-    const profile = loadLocalProfile();
     fetch(`/api/progress?clientId=${encodeURIComponent(profile.clientId)}`)
       .then((r) => r.json())
       .then((d) => {
         const fetched = (d.items ?? []) as WatchProgressItem[];
-        if (fetched.length > 0) writeLocalProgress(fetched);
-        setItems(fetched);
+        if (fetched.length > 0) {
+          writeLocalProgress(fetched);
+          setItems(fetched);
+        }
       })
       .finally(() => setLoading(false));
   }, []);

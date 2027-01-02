@@ -45,6 +45,7 @@ import type {
   PartyMessage,
   PartyParticipant,
   PartyPermissionAction,
+  PartyReaction,
   PartyRealtimeEvent,
   PartySnapshotResponse,
   PartyState,
@@ -55,6 +56,7 @@ export interface UsePartySyncResult {
   party: PartyState | null;
   participants: PartyParticipant[];
   messages: PartyMessage[];
+  reactions: PartyReaction[];
   profile: LocalProfile;
   sessionId: string;
   loading: boolean;
@@ -93,6 +95,7 @@ export interface UsePartySyncResult {
     targetClientId?: string
   ) => Promise<void>;
   sendChatMessage: (body: string) => Promise<void>;
+  sendReaction: (emoji: string) => void;
   forceResync: () => void;
   unmutePlayer: () => void;
   clearPlayerError: () => void;
@@ -118,6 +121,7 @@ export function usePartySync(
   const [messages, setMessages] = useState<PartyMessage[]>(
     initialSnapshot?.messages ?? []
   );
+  const [reactions, setReactions] = useState<PartyReaction[]>([]);
   const [loading, setLoading] = useState(!initialSnapshot);
   const [error, setError] = useState<string | null>(null);
   const [transport, setTransport] = useState<
@@ -292,8 +296,22 @@ export function usePartySync(
     [getServerNowMs, iframeRef]
   );
 
+  const pushReaction = useCallback((reaction: PartyReaction) => {
+    setReactions((prev) => {
+      if (prev.some((r) => r.id === reaction.id)) return prev;
+      return [...prev.slice(-15), reaction];
+    });
+    window.setTimeout(() => {
+      setReactions((prev) => prev.filter((r) => r.id !== reaction.id));
+    }, 2400);
+  }, []);
+
   const handleIncomingEvent = useCallback(
     (ev: PartyRealtimeEvent) => {
+      if (ev.type === "reaction") {
+        pushReaction(ev.reaction);
+        return;
+      }
       if (ev.type === "message") {
         setMessages((prev) =>
           prev.some((m) => m.id === ev.message.id)
@@ -355,7 +373,7 @@ export function usePartySync(
         applyRemoteStateToPlayer(ev.party, true);
       }
     },
-    [applyRemoteStateToPlayer]
+    [applyRemoteStateToPlayer, pushReaction]
   );
 
   const fetchSnapshot = useCallback(async () => {
@@ -1237,10 +1255,42 @@ export function usePartySync(
     amIReadyRef.current = amIReady;
   }, [amIReady]);
 
+  const sendReaction = useCallback(
+    (emoji: string) => {
+      const currentProfile = profileRef.current;
+      const clientId = sessionIdRef.current || currentProfile.clientId || "guest";
+      const id =
+        typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
+          ? crypto.randomUUID()
+          : `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+      const reaction: PartyReaction = {
+        id,
+        emoji,
+        senderName: currentProfile.displayName || "Viewer",
+        clientId,
+        createdAtMs: Date.now(),
+      };
+      pushReaction(reaction);
+      broadcastToSupabase({ type: "reaction", reaction });
+      fetch(`/api/parties/${encodeURIComponent(code)}/reactions`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          id,
+          emoji,
+          clientId,
+          displayName: reaction.senderName,
+        }),
+      }).catch(() => {});
+    },
+    [broadcastToSupabase, code, pushReaction]
+  );
+
   return {
     party,
     participants,
     messages,
+    reactions,
     profile,
     sessionId,
     loading,
@@ -1264,6 +1314,7 @@ export function usePartySync(
     changeMedia,
     managePermission,
     sendChatMessage,
+    sendReaction,
     forceResync,
     unmutePlayer,
     clearPlayerError: () => setPlayerError(null),

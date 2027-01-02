@@ -170,7 +170,9 @@ export function HomeClient({ catalog }: { catalog: HomeCatalog }) {
       );
     }
 
-    // Only hydrate from the server once per browser session when local cache is empty.
+    const profile = loadLocalProfile();
+    // Synced profiles refresh once per session so phone <-> laptop updates stay current;
+    // unlinked guest profiles only hydrate when local cache is empty.
     const syncedFlag = "contigo.libSynced.v1";
     let alreadySynced = false;
     try {
@@ -178,7 +180,12 @@ export function HomeClient({ catalog }: { catalog: HomeCatalog }) {
     } catch {
       alreadySynced = false;
     }
-    if (alreadySynced || (localProgress.length > 0 && localFavorites.length > 0)) {
+    const shouldHydrate =
+      !alreadySynced &&
+      (Boolean(profile.syncLinked) ||
+        localProgress.length === 0 ||
+        localFavorites.length === 0);
+    if (!shouldHydrate) {
       return;
     }
     try {
@@ -187,8 +194,7 @@ export function HomeClient({ catalog }: { catalog: HomeCatalog }) {
       // Ignore storage errors.
     }
 
-    const profile = loadLocalProfile();
-    if (localProgress.length === 0) {
+    if (profile.syncLinked || localProgress.length === 0) {
       fetch(`/api/progress?clientId=${encodeURIComponent(profile.clientId)}`)
         .then((r) => r.json())
         .then((d) => {
@@ -202,7 +208,7 @@ export function HomeClient({ catalog }: { catalog: HomeCatalog }) {
         .catch(() => {});
     }
 
-    if (localFavorites.length === 0) {
+    if (profile.syncLinked || localFavorites.length === 0) {
       fetch(`/api/favorites?clientId=${encodeURIComponent(profile.clientId)}`)
         .then((r) => r.json())
         .then((d) => {

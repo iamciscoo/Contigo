@@ -270,6 +270,31 @@ a,
     filter 180ms ease;
 }
 
+/* Ephemeral floating emoji reactions over Watch Party player (GPU-only) */
+.reaction-float {
+  will-change: transform, opacity;
+  animation: reactionFloat 2.35s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+@keyframes reactionFloat {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 14px, 0) scale(0.75);
+  }
+  12% {
+    opacity: 1;
+    transform: translate3d(var(--rx-mid, -6px), -28px, 0) scale(1.06);
+  }
+  75% {
+    opacity: 0.92;
+    transform: translate3d(var(--rx-end, 8px), -165px, 0) scale(0.98);
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(var(--rx-end, 8px), -220px, 0) scale(0.9);
+  }
+}
+
 .state-label-blur {
   filter: blur(2px);
   opacity: 0.72;
@@ -422,7 +447,8 @@ a,
   }
   .cinema-mote,
   .sync-pulse,
-  .hero-dot-fill {
+  .hero-dot-fill,
+  .reaction-float {
     animation: none;
   }
   .popover-enter {

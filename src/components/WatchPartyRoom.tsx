@@ -3,7 +3,13 @@
 import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useMemo, useRef, useState } from "react";
+import {
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type CSSProperties,
+} from "react";
 import { createPortal } from "react-dom";
 import {
   ArrowsClockwise,
@@ -25,12 +31,14 @@ import {
   Pause,
   Play,
   Rewind,
+  ShareNetwork,
   ShieldCheck,
   SlidersHorizontal,
   SpeakerHigh,
   SpeakerSlash,
   UsersThree,
   WarningCircle,
+  WhatsappLogo,
 } from "@phosphor-icons/react";
 import { AppShell } from "./AppShell";
 import { DisplayNameModal } from "./DisplayNameModal";
@@ -51,6 +59,8 @@ import type {
   MediaType,
   PartySnapshotResponse,
 } from "@/lib/types";
+
+const REACTION_EMOJIS = ["❤️", "😂", "😱", "🔥", "😭", "👏"] as const;
 
 interface WatchPartyRoomProps {
   code: string;
@@ -78,6 +88,7 @@ export function WatchPartyRoom({
     party,
     participants,
     messages,
+    reactions,
     profile,
     sessionId,
     loading,
@@ -101,6 +112,7 @@ export function WatchPartyRoom({
     changeMedia,
     managePermission,
     sendChatMessage,
+    sendReaction,
     forceResync,
     unmutePlayer,
     clearPlayerError,
@@ -275,6 +287,36 @@ export function WatchPartyRoom({
     } catch {
       // Ignore if clipboard unavailable.
     }
+  }
+
+  async function shareNativeInvite() {
+    const shareUrl = `${window.location.origin}/party/${code}`;
+    const titleLabel = party?.title ?? "a movie";
+    const text = `Join me on Contigo to watch ${titleLabel} together in sync!`;
+    if (typeof navigator !== "undefined" && typeof navigator.share === "function") {
+      try {
+        await navigator.share({
+          title: `Watch ${titleLabel} together on Contigo`,
+          text,
+          url: shareUrl,
+        });
+        return;
+      } catch (err) {
+        if ((err as Error)?.name === "AbortError") return;
+      }
+    }
+    await copyInviteLink();
+  }
+
+  function openWhatsAppInvite() {
+    const shareUrl = `${window.location.origin}/party/${code}`;
+    const titleLabel = party?.title ?? "a movie";
+    const message = `Join me on Contigo to watch ${titleLabel} together: ${shareUrl}`;
+    window.open(
+      `https://wa.me/?text=${encodeURIComponent(message)}`,
+      "_blank",
+      "noopener,noreferrer"
+    );
   }
 
   async function copyRoomCode() {
@@ -583,15 +625,35 @@ export function WatchPartyRoom({
 
             <button
               type="button"
-              onClick={copyInviteLink}
+              onClick={openWhatsAppInvite}
+              title="Send invite on WhatsApp"
+              className="btn-tactile inline-flex h-9 items-center gap-1.5 rounded-full border border-emerald-400/35 bg-emerald-500/15 px-3.5 text-xs font-semibold text-emerald-200 hover:bg-emerald-500/25"
+            >
+              <WhatsappLogo size={15} weight="fill" className="text-emerald-400" />
+              <span>WhatsApp</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={shareNativeInvite}
               className="btn-tactile inline-flex h-9 items-center gap-1.5 rounded-full bg-white px-4 text-xs font-bold text-[#07070b] hover:bg-white/90"
             >
               {copiedLink ? (
                 <Check size={14} weight="bold" />
               ) : (
-                <Copy size={14} />
+                <ShareNetwork size={14} weight="bold" className="text-[#FF5C93]" />
               )}
-              <span>{copiedLink ? "Link Copied" : "Copy Invite Link"}</span>
+              <span>{copiedLink ? "Link Copied" : "Invite"}</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={copyInviteLink}
+              aria-label="Copy invite link"
+              title="Copy invite link"
+              className="btn-tactile inline-flex h-9 w-9 items-center justify-center rounded-full border border-white/15 bg-white/[0.07] text-white/85 hover:bg-white/14"
+            >
+              {copiedLink ? <Check size={14} weight="bold" className="text-[#FF5C93]" /> : <Copy size={14} />}
             </button>
           </div>
         </div>
@@ -867,6 +929,41 @@ export function WatchPartyRoom({
                       <span>Muted to stay in sync. Click to unmute</span>
                     </button>
                   )}
+
+                  {/* Ephemeral floating emoji reactions overlay (pointer-events-none so video stays unobstructed) */}
+                  {reactions.length > 0 && (
+                    <div
+                      aria-hidden="true"
+                      className="pointer-events-none absolute inset-y-4 right-3 z-20 flex w-28 flex-col justify-end overflow-hidden sm:right-5 sm:w-32"
+                    >
+                      {reactions.map((r) => {
+                        const seed = r.id.charCodeAt(r.id.length - 1) || 0;
+                        const laneOffset = ((seed % 5) - 2) * 10;
+                        const midDrift = ((seed % 3) - 1) * 12;
+                        const endDrift = (((seed + 1) % 5) - 2) * 10;
+                        return (
+                          <div
+                            key={r.id}
+                            style={
+                              {
+                                right: `${12 + Math.max(0, laneOffset)}px`,
+                                "--rx-mid": `${midDrift}px`,
+                                "--rx-end": `${endDrift}px`,
+                              } as CSSProperties
+                            }
+                            className="reaction-float absolute bottom-2 flex flex-col items-center gap-0.5"
+                          >
+                            <span className="text-2xl drop-shadow-[0_4px_12px_rgba(0,0,0,0.85)] sm:text-3xl">
+                              {r.emoji}
+                            </span>
+                            <span className="max-w-[88px] truncate rounded-full bg-black/65 px-2 py-0.5 text-[10px] font-semibold text-white/90 backdrop-blur-sm">
+                              {r.senderName}
+                            </span>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
                 </div>
 
                 {isTheater && theaterChatOpen && (
@@ -1045,6 +1142,19 @@ export function WatchPartyRoom({
                       </div>
 
                       <div className="flex shrink-0 items-center gap-1.5">
+                        <div className="hidden items-center gap-1 md:flex">
+                          {REACTION_EMOJIS.slice(0, 4).map((emoji) => (
+                            <button
+                              key={emoji}
+                              type="button"
+                              aria-label={`React with ${emoji}`}
+                              onClick={() => sendReaction(emoji)}
+                              className="inline-flex h-8 w-8 items-center justify-center rounded-full bg-white/10 text-sm transition-[transform,background-color] duration-150 ease-out hover:bg-white/20 active:scale-90"
+                            >
+                              {emoji}
+                            </button>
+                          ))}
+                        </div>
                         <button
                           type="button"
                           onClick={unmutePlayer}
@@ -1170,32 +1280,52 @@ export function WatchPartyRoom({
                   </div>
                 </div>
 
-                {/* Per-viewer ready pills */}
-                <div className="mt-5 flex flex-wrap gap-2.5 border-t border-white/[0.08] pt-4">
-                  {participants.map((p) => (
-                    <span
-                      key={p.clientId}
-                      className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-medium ${
-                        p.readyToPlay
-                          ? "bg-[#FF5C93]/15 text-[#ffb3cd] ring-1 ring-[#FF5C93]/40"
-                          : "bg-white/[0.05] text-white/60 ring-1 ring-white/10"
-                      }`}
-                    >
-                      {p.readyToPlay ? (
-                        <CheckCircle
-                          size={14}
-                          weight="fill"
-                          className="text-[#FF5C93]"
-                        />
-                      ) : (
-                        <Circle size={13} className="text-white/40" />
-                      )}
-                      <span>{p.displayName}</span>
-                      <span className="text-[10px] opacity-70">
-                        {p.readyToPlay ? "Ready" : "Waiting"}
+                {/* Per-viewer ready pills + quick 1-tap invite when waiting for partner */}
+                <div className="mt-5 flex flex-wrap items-center justify-between gap-3 border-t border-white/[0.08] pt-4">
+                  <div className="flex flex-wrap gap-2.5">
+                    {participants.map((p) => (
+                      <span
+                        key={p.clientId}
+                        className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-medium ${
+                          p.readyToPlay
+                            ? "bg-[#FF5C93]/15 text-[#ffb3cd] ring-1 ring-[#FF5C93]/40"
+                            : "bg-white/[0.05] text-white/60 ring-1 ring-white/10"
+                        }`}
+                      >
+                        {p.readyToPlay ? (
+                          <CheckCircle
+                            size={14}
+                            weight="fill"
+                            className="text-[#FF5C93]"
+                          />
+                        ) : (
+                          <Circle size={13} className="text-white/40" />
+                        )}
+                        <span>{p.displayName}</span>
+                        <span className="text-[10px] opacity-70">
+                          {p.readyToPlay ? "Ready" : "Waiting"}
+                        </span>
                       </span>
-                    </span>
-                  ))}
+                    ))}
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={openWhatsAppInvite}
+                      className="btn-tactile inline-flex h-8 items-center gap-1.5 rounded-full border border-emerald-400/35 bg-emerald-500/15 px-3 text-[11px] font-semibold text-emerald-200 hover:bg-emerald-500/25"
+                    >
+                      <WhatsappLogo size={14} weight="fill" className="text-emerald-400" />
+                      <span>Invite on WhatsApp</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={shareNativeInvite}
+                      className="btn-tactile inline-flex h-8 items-center gap-1.5 rounded-full border border-[#FF5C93]/40 bg-[#FF5C93]/15 px-3 text-[11px] font-semibold text-[#ffb3cd] hover:bg-[#FF5C93]/25"
+                    >
+                      <ShareNetwork size={13} weight="bold" />
+                      <span>Share Room</span>
+                    </button>
+                  </div>
                 </div>
               </div>
             ) : (
@@ -1372,6 +1502,26 @@ export function WatchPartyRoom({
                 </div>
               </div>
             )}
+
+            {/* Live Floating Emoji Reactions Bar (ephemeral SSE, zero DB writes) */}
+            <div className="glass-panel flex flex-wrap items-center justify-between gap-2.5 rounded-2xl px-4 py-2.5">
+              <span className="text-xs font-semibold text-white/65">
+                Live Reactions
+              </span>
+              <div className="flex items-center gap-1.5">
+                {REACTION_EMOJIS.map((emoji) => (
+                  <button
+                    key={emoji}
+                    type="button"
+                    aria-label={`Send ${emoji} reaction`}
+                    onClick={() => sendReaction(emoji)}
+                    className="inline-flex h-9 w-9 items-center justify-center rounded-full border border-white/10 bg-white/[0.05] text-base transition-[transform,background-color,border-color] duration-150 ease-out hover:border-[#FF5C93]/45 hover:bg-[#FF5C93]/15 active:scale-90"
+                  >
+                    {emoji}
+                  </button>
+                ))}
+              </div>
+            </div>
 
             {/* Compact Mobile Quick-Access Party & Chat Bar below controls (keeps video visible when sheet opens) */}
             <button

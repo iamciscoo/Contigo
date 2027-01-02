@@ -455,6 +455,62 @@ export async function discoverCatalog(opts: {
   return (await discoverCatalogPage(opts)).results;
 }
 
+export type RouletteMood = "date_night" | "comedy" | "thriller" | "series_binge";
+
+export async function getRouletteCandidates(
+  mood: RouletteMood
+): Promise<MediaItem[]> {
+  if (!isTmdbConfigured()) return [];
+
+  // Only pick already-released titles (at least 60 days old) so streams are available.
+  const cutoff = new Date(Date.now() - 60 * 86_400_000)
+    .toISOString()
+    .slice(0, 10);
+
+  const isSeries = mood === "series_binge";
+  const mediaType: MediaType = isSeries ? "tv" : "movie";
+  const endpoint = isSeries ? "/discover/tv" : "/discover/movie";
+
+  const baseParams: Record<string, string | number> = {
+    sort_by: "popularity.desc",
+    include_adult: "false",
+    "vote_count.gte": isSeries ? 350 : 400,
+    "vote_average.gte": isSeries ? 7.4 : mood === "comedy" ? 6.6 : 6.8,
+  };
+
+  if (isSeries) {
+    baseParams["first_air_date.lte"] = cutoff;
+  } else {
+    baseParams["primary_release_date.lte"] = cutoff;
+    if (mood === "date_night") baseParams.with_genres = "10749";
+    else if (mood === "comedy") baseParams.with_genres = "35";
+    else if (mood === "thriller") baseParams.with_genres = "53";
+  }
+
+  const [p1, p2] = await Promise.all([
+    tmdbFetch<{ results: TmdbRawItem[] }>(
+      endpoint,
+      { ...baseParams, page: 1 },
+      3600
+    ).catch(() => ({ results: [] as TmdbRawItem[] })),
+    tmdbFetch<{ results: TmdbRawItem[] }>(
+      endpoint,
+      { ...baseParams, page: 2 },
+      3600
+    ).catch(() => ({ results: [] as TmdbRawItem[] })),
+  ]);
+
+  const seen = new Set<number>();
+  const out: MediaItem[] = [];
+  for (const raw of [...p1.results, ...p2.results]) {
+    if (seen.has(raw.id)) continue;
+    if (!raw.poster_path && !raw.backdrop_path) continue;
+    seen.add(raw.id);
+    out.push(normalizeMediaItem(raw, mediaType));
+  }
+  return out;
+}
+
 export async function getMediaDetails(
   mediaType: MediaType,
   tmdbId: number

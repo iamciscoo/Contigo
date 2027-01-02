@@ -201,6 +201,14 @@ export interface PartySnapshotResponse {
   serverNowMs: number;
 }
 
+export interface PartyReaction {
+  id: string;
+  emoji: string;
+  senderName: string;
+  clientId: string;
+  createdAtMs: number;
+}
+
 export type PartyRealtimeEvent =
   | {
       type: "state";
@@ -216,6 +224,10 @@ export type PartyRealtimeEvent =
   | {
       type: "presence";
       participants: PartyParticipant[];
+    }
+  | {
+      type: "reaction";
+      reaction: PartyReaction;
     };
 
 export interface WatchProgressItem {

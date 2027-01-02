@@ -7,6 +7,7 @@ export interface LocalProfile {
   displayName: string;
   subtitleLang: string;
   nameCustomized?: boolean;
+  syncLinked?: boolean;
 }
 
 export const PROFILE_UPDATED_EVENT = "contigo:profile-updated";
@@ -59,6 +60,7 @@ export function loadLocalProfile(): LocalProfile {
             typeof parsed.nameCustomized === "boolean"
               ? parsed.nameCustomized && !isDefaultDisplayName(parsed.displayName)
               : !isDefaultDisplayName(parsed.displayName),
+          syncLinked: Boolean(parsed.syncLinked),
         };
       }
     }
@@ -91,6 +93,7 @@ export function saveLocalProfile(
     displayName: trimmedName,
     subtitleLang: profile.subtitleLang.trim().slice(0, 8) || "en",
     nameCustomized: customized,
+    syncLinked: Boolean(profile.syncLinked),
   };
   if (typeof window !== "undefined") {
     try {

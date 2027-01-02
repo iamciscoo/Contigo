@@ -27,18 +27,20 @@ export default function FavoritesPage() {
 
   useEffect(() => {
     const local = readLocalFavorites();
+    const profile = loadLocalProfile();
     if (local.length > 0) {
       setItems(local);
       setLoading(false);
-      return;
+      if (!profile.syncLinked) return;
     }
-    const profile = loadLocalProfile();
     fetch(`/api/favorites?clientId=${encodeURIComponent(profile.clientId)}`)
       .then((r) => r.json())
       .then((d) => {
         const fetched = (d.items ?? []) as FavoriteItem[];
-        if (fetched.length > 0) writeLocalFavorites(fetched);
-        setItems(fetched);
+        if (fetched.length > 0) {
+          writeLocalFavorites(fetched);
+          setItems(fetched);
+        }
       })
       .finally(() => setLoading(false));
   }, []);

@@ -12,6 +12,7 @@ import {
   WarningCircle,
 } from "@phosphor-icons/react";
 import { AppShell } from "@/components/AppShell";
+import { CouplesRoulette } from "@/components/CouplesRoulette";
 import { DisplayNameModal } from "@/components/DisplayNameModal";
 import { GlassSelect } from "@/components/GlassSelect";
 import {
@@ -406,6 +407,9 @@ export default function WatchPartyHubPage() {
             )}
           </div>
         </div>
+
+        {/* Tonight's Pick: 2-tap Couple's Roulette */}
+        <CouplesRoulette creating={creating} onStartParty={createParty} />
 
         {/* Search TMDB to Start a Private Party */}
         <section className="glass-panel space-y-4 rounded-3xl p-6">

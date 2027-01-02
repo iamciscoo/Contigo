@@ -2,10 +2,15 @@
 
 import { useEffect, useState, type FormEvent } from "react";
 import {
+  Check,
   CheckCircle,
+  CloudArrowUp,
+  Copy,
   DeviceMobile,
   DownloadSimple,
   Export,
+  Key,
+  LinkSimple,
   PlusSquare,
   WarningCircle,
 } from "@phosphor-icons/react";
@@ -17,6 +22,12 @@ import {
   saveLocalProfile,
   type LocalProfile,
 } from "@/lib/client-id";
+import {
+  readLocalFavorites,
+  readLocalProgress,
+  writeLocalFavorites,
+  writeLocalProgress,
+} from "@/lib/local-library";
 import {
   detectInstallPlatform,
   hasNativeInstallPrompt,
@@ -48,6 +59,14 @@ export default function SettingsPage() {
   const [canNativeInstall, setCanNativeInstall] = useState(false);
   const [showInstallGuide, setShowInstallGuide] = useState(false);
   const [installNotice, setInstallNotice] = useState<string | null>(null);
+  const [generatedPasscode, setGeneratedPasscode] = useState<string | null>(null);
+  const [copiedPasscode, setCopiedPasscode] = useState(false);
+  const [linkInput, setLinkInput] = useState("");
+  const [syncBusy, setSyncBusy] = useState(false);
+  const [syncStatus, setSyncStatus] = useState<{
+    kind: "ok" | "err";
+    text: string;
+  } | null>(null);
 
   useEffect(() => {
     setProfile(loadLocalProfile());
@@ -99,6 +118,114 @@ export default function SettingsPage() {
     setProfile(updated);
     setSaved(true);
     setTimeout(() => setSaved(false), 2000);
+  }
+
+  async function handleGeneratePasscode() {
+    setSyncBusy(true);
+    setSyncStatus(null);
+    try {
+      const current = loadLocalProfile();
+      const res = await fetch("/api/sync-code", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "create",
+          clientId: current.clientId,
+          displayName: current.displayName,
+          subtitleLang: current.subtitleLang,
+          progress: readLocalProgress(),
+          favorites: readLocalFavorites(),
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setSyncStatus({
+          kind: "err",
+          text: data.error ?? "Could not create sync passcode.",
+        });
+        return;
+      }
+      const updated = saveLocalProfile({ ...current, syncLinked: true });
+      setProfile(updated);
+      setGeneratedPasscode(data.passcode);
+      setSyncStatus({
+        kind: "ok",
+        text: `Backed up ${data.syncedProgressCount} Continue Watching & ${data.syncedFavoritesCount} My List items. Save these 6 words to link another device.`,
+      });
+    } catch {
+      setSyncStatus({
+        kind: "err",
+        text: "Network error while generating passcode.",
+      });
+    } finally {
+      setSyncBusy(false);
+    }
+  }
+
+  async function handleLinkPasscode(e: FormEvent) {
+    e.preventDefault();
+    if (!linkInput.trim()) return;
+    setSyncBusy(true);
+    setSyncStatus(null);
+    try {
+      const current = loadLocalProfile();
+      const res = await fetch("/api/sync-code", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "link",
+          passcode: linkInput,
+          progress: readLocalProgress(),
+          favorites: readLocalFavorites(),
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setSyncStatus({
+          kind: "err",
+          text: data.error ?? "Could not link passcode.",
+        });
+        return;
+      }
+      const linked = saveLocalProfile({
+        clientId: data.clientId,
+        displayName: data.displayName || current.displayName,
+        subtitleLang: data.subtitleLang || current.subtitleLang,
+        nameCustomized: true,
+        syncLinked: true,
+      });
+      setProfile(linked);
+      if (Array.isArray(data.progress)) writeLocalProgress(data.progress);
+      if (Array.isArray(data.favorites)) writeLocalFavorites(data.favorites);
+      try {
+        window.sessionStorage.removeItem("contigo.libSynced.v1");
+      } catch {
+        // Ignore storage errors.
+      }
+      setLinkInput("");
+      setSyncStatus({
+        kind: "ok",
+        text: `Device linked! Loaded ${data.progress?.length ?? 0} Continue Watching & ${data.favorites?.length ?? 0} My List items.`,
+      });
+    } catch {
+      setSyncStatus({
+        kind: "err",
+        text: "Network error while linking device.",
+      });
+    } finally {
+      setSyncBusy(false);
+    }
+  }
+
+  async function copyPasscode() {
+    if (!generatedPasscode) return;
+    try {
+      await navigator.clipboard.writeText(generatedPasscode);
+      setCopiedPasscode(true);
+      setTimeout(() => setCopiedPasscode(false), 2000);
+    } catch {
+      // Ignore clipboard failures.
+    }
   }
 
   return (
@@ -231,6 +358,107 @@ export default function SettingsPage() {
                 </>
               )}
             </div>
+          )}
+        </section>
+
+        {/* Optional Cross-Device Sync (6-Word Passcode Backup) */}
+        <section className="glass-panel space-y-4 rounded-3xl p-6">
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div className="flex items-start gap-3">
+              <span className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-[#FF5C93]/15 text-[#FF5C93]">
+                <Key size={20} weight="fill" />
+              </span>
+              <div>
+                <div className="flex items-center gap-2">
+                  <h2 className="text-base font-bold text-white">
+                    Cross-Device Sync Passcode
+                  </h2>
+                  {profile.syncLinked && (
+                    <span className="rounded-full bg-emerald-500/15 px-2.5 py-0.5 text-[10px] font-semibold text-emerald-300">
+                      Synced
+                    </span>
+                  )}
+                </div>
+                <p className="mt-0.5 text-xs text-white/60">
+                  Sync Continue Watching and My List between your phone and
+                  laptop with a private 6-word passcode. No email or account
+                  required.
+                </p>
+              </div>
+            </div>
+
+            <button
+              type="button"
+              disabled={syncBusy}
+              onClick={handleGeneratePasscode}
+              className="btn-tactile inline-flex h-10 shrink-0 items-center gap-2 rounded-full bg-white px-4 text-xs font-bold text-[#07070b] hover:bg-white/90 disabled:opacity-60"
+            >
+              <CloudArrowUp size={15} weight="bold" className="text-[#FF5C93]" />
+              <span>
+                {syncBusy
+                  ? "Syncing..."
+                  : generatedPasscode
+                    ? "New 6-Word Code"
+                    : "Generate Backup Code"}
+              </span>
+            </button>
+          </div>
+
+          {generatedPasscode && (
+            <div className="popover-enter flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#FF5C93]/40 bg-[#FF5C93]/12 p-4">
+              <div className="min-w-0">
+                <p className="text-[11px] font-semibold uppercase tracking-wider text-[#ffb3cd]">
+                  Your 6-Word Sync Passcode (save this once)
+                </p>
+                <p className="mt-1 break-all font-mono text-sm font-bold text-white sm:text-base">
+                  {generatedPasscode}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={copyPasscode}
+                className="btn-tactile inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full bg-white px-4 text-xs font-bold text-[#07070b] hover:bg-white/90"
+              >
+                {copiedPasscode ? (
+                  <Check size={14} weight="bold" className="text-[#FF5C93]" />
+                ) : (
+                  <Copy size={14} weight="bold" />
+                )}
+                <span>{copiedPasscode ? "Copied" : "Copy"}</span>
+              </button>
+            </div>
+          )}
+
+          <form
+            onSubmit={handleLinkPasscode}
+            className="flex flex-col gap-2.5 border-t border-white/[0.08] pt-4 sm:flex-row"
+          >
+            <input
+              type="text"
+              value={linkInput}
+              onChange={(e) => setLinkInput(e.target.value)}
+              placeholder="Already have a code? Paste 6 words here..."
+              aria-label="Enter 6-word sync passcode"
+              className="h-11 min-w-0 flex-1 rounded-full border border-white/15 bg-black/40 px-4 font-mono text-base text-white placeholder:font-sans placeholder:text-white/40 focus:border-[#FF5C93]/70 focus:outline-none sm:text-xs"
+            />
+            <button
+              type="submit"
+              disabled={syncBusy || !linkInput.trim()}
+              className="btn-tactile inline-flex h-11 shrink-0 items-center justify-center gap-1.5 rounded-full border border-[#FF5C93]/40 bg-[#FF5C93]/18 px-5 text-xs font-semibold text-[#ffb3cd] hover:bg-[#FF5C93]/28 disabled:opacity-50"
+            >
+              <LinkSimple size={15} weight="bold" />
+              <span>Link Device</span>
+            </button>
+          </form>
+
+          {syncStatus && (
+            <p
+              className={`text-xs font-medium ${
+                syncStatus.kind === "ok" ? "text-[#ffb3cd]" : "text-amber-300"
+              }`}
+            >
+              {syncStatus.text}
+            </p>
           )}
         </section>
 
