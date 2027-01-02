@@ -648,7 +648,9 @@ export function WatchSoloClient({
                 className={
                   isMini
                     ? "absolute inset-0 block h-full w-full border-0"
-                    : "pwa-player-iframe"
+                    : isTheater
+                      ? "pwa-player-iframe"
+                      : "pwa-player-iframe pwa-player-iframe-compact"
                 }
                 allow="autoplay; fullscreen; picture-in-picture; encrypted-media"
                 allowFullScreen
@@ -796,7 +798,7 @@ export function WatchSoloClient({
                   className="btn-tactile inline-flex items-center gap-1.5 rounded-full border border-[#ff5c93]/35 bg-[#ff5c93]/12 px-3 py-1 font-semibold text-[#ffb3cd] hover:bg-[#ff5c93]/22"
                 >
                   <ArrowSquareOut size={13} weight="bold" className="text-[#ff5c93]" />
-                  <span>Open in Safari for PiP</span>
+                  <span>Open in Browser for PiP</span>
                 </a>
               )}
             </div>

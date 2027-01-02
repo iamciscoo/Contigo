@@ -1106,7 +1106,9 @@ export function WatchPartyRoom({
                     className={
                       isMini
                         ? "absolute inset-0 block h-full w-full border-0"
-                        : "pwa-player-iframe"
+                        : isTheater
+                          ? "pwa-player-iframe"
+                          : "pwa-player-iframe pwa-player-iframe-compact"
                     }
                     allow="autoplay; fullscreen; picture-in-picture; encrypted-media"
                     allowFullScreen
@@ -1439,7 +1441,7 @@ export function WatchPartyRoom({
                       className="btn-tactile inline-flex items-center gap-1.5 rounded-full border border-[#FF5C93]/35 bg-[#FF5C93]/12 px-3 py-1 font-semibold text-[#ffb3cd] hover:bg-[#FF5C93]/22"
                     >
                       <ArrowSquareOut size={13} weight="bold" className="text-[#FF5C93]" />
-                      <span>Open in Safari for PiP</span>
+                      <span>Open in Browser for PiP</span>
                     </a>
                   )}
                 </div>
