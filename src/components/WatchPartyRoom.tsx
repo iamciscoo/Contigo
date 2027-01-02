@@ -12,6 +12,7 @@ import {
 } from "react";
 import { createPortal } from "react-dom";
 import {
+  ArrowSquareOut,
   ArrowsClockwise,
   ChatCircleDots,
   Check,
@@ -28,6 +29,7 @@ import {
   MagnifyingGlass,
   MonitorPlay,
   Pause,
+  PictureInPicture,
   Play,
   Rewind,
   ShareNetwork,
@@ -53,6 +55,7 @@ import {
 import { TouchScrollShield } from "./TouchScrollShield";
 import { buildBeamCubeEmbedUrl } from "@/lib/beamcube";
 import { buildWatchHref } from "@/lib/media-slug";
+import { detectInstallPlatform, isRunningStandalone } from "@/lib/pwa-install";
 import { hasCustomDisplayName, loadLocalProfile, saveLocalProfile } from "@/lib/client-id";
 import { computeExpectedTime, formatClock } from "@/lib/sync";
 import { usePartySync } from "@/lib/use-party-sync";
@@ -82,10 +85,13 @@ export function WatchPartyRoom({
   const stageRef = useRef<HTMLDivElement | null>(null);
   const {
     isTheater,
+    isMini,
     chromeHidden,
     eyeAwake,
     toggleTheater,
     exitTheater,
+    exitMini,
+    toggleMini,
     hideChrome,
     showChrome,
     wakeEye,
@@ -127,6 +133,7 @@ export function WatchPartyRoom({
   } = usePartySync(code, iframeRef, initialSnapshot);
 
   const [mounted, setMounted] = useState(false);
+  const [isIosStandalone, setIsIosStandalone] = useState(false);
   const [copiedLink, setCopiedLink] = useState(false);
   const [copiedCode, setCopiedCode] = useState(false);
   const [inviteOpen, setInviteOpen] = useState(false);
@@ -161,6 +168,13 @@ export function WatchPartyRoom({
   // Always land cleanly at the top of the theater room on navigation.
   useEffect(() => {
     setMounted(true);
+    setIsIosStandalone(
+      isRunningStandalone() &&
+        detectInstallPlatform(
+          window.navigator.userAgent,
+          window.navigator.maxTouchPoints
+        ) === "ios"
+    );
     window.scrollTo({ top: 0, behavior: "instant" });
   }, [code]);
 
@@ -647,6 +661,7 @@ export function WatchPartyRoom({
                 type="button"
                 onClick={() => {
                   exitTheater();
+                  exitMini();
                   switchToSolo();
                 }}
                 className="btn-tactile flex h-11 flex-col items-center justify-center gap-0.5 rounded-xl border border-white/12 bg-white/[0.06] px-1 text-[10px] font-semibold text-white/90 hover:bg-white/14 sm:h-9 sm:flex-row sm:gap-1.5 sm:rounded-full sm:px-3.5 sm:text-xs"
@@ -894,15 +909,63 @@ export function WatchPartyRoom({
         {/* Main Cinema Stage + Live Party Chat */}
         <div className="grid grid-cols-1 gap-5 xl:grid-cols-[minmax(0,1fr)_360px]">
           <div className="space-y-5">
-            {/* Contigo Stage Wrapper: expands cleanly into Hardware Fullscreen (macOS/iPadOS/Android/Desktop) or CSS Theater Fullscreen (iPhone) without reloading the iframe */}
+            {isMini && !isTheater && (
+              <div className="glass-panel flex items-center justify-between gap-3 rounded-2xl border-[#FF5C93]/30 px-4 py-3 text-xs">
+                <span className="flex items-center gap-2 font-medium text-white/85">
+                  <PictureInPicture
+                    size={16}
+                    weight="fill"
+                    className="shrink-0 text-[#FF5C93]"
+                  />
+                  <span>Playing in Mini Player</span>
+                </span>
+                <button
+                  type="button"
+                  onClick={exitMini}
+                  className="btn-tactile rounded-full bg-white px-3.5 py-1.5 text-[11px] font-bold text-[#07070b]"
+                >
+                  Restore Player
+                </button>
+              </div>
+            )}
+
+            {/* Contigo Stage Wrapper: expands cleanly into Theater Fullscreen or Floating Mini Player without reloading the iframe */}
             <div
               ref={stageRef}
               className={
                 isTheater
                   ? "fixed inset-0 z-[90] flex h-[100dvh] w-[100dvw] flex-col overflow-hidden bg-black pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)]"
-                  : "relative overflow-hidden rounded-3xl border border-white/12 bg-black shadow-2xl shadow-black/60"
+                  : isMini
+                    ? "fixed right-3 top-[calc(env(safe-area-inset-top)+4.25rem)] z-[60] w-[224px] overflow-hidden rounded-2xl border border-[#FF5C93]/45 bg-black shadow-[0_18px_48px_rgba(0,0,0,0.75)] sm:right-5 sm:top-20 sm:w-[320px]"
+                    : "relative overflow-hidden rounded-3xl border border-white/12 bg-black shadow-2xl shadow-black/60"
               }
             >
+              {isMini && !isTheater && (
+                <div className="flex h-8 items-center justify-between gap-1.5 border-b border-white/10 bg-[#0e0a17]/95 px-2.5 text-[10px] font-semibold text-white/85">
+                  <span className="truncate">{party.title}</span>
+                  <div className="flex shrink-0 items-center gap-1">
+                    <button
+                      type="button"
+                      onClick={toggleTheater}
+                      aria-label="Full screen"
+                      title="Full screen"
+                      className="btn-tactile inline-flex h-6 w-6 items-center justify-center rounded-full bg-white/10 text-white hover:bg-white/20"
+                    >
+                      <CornersOut size={12} weight="bold" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={exitMini}
+                      aria-label="Restore player"
+                      title="Restore player"
+                      className="btn-tactile inline-flex h-6 items-center gap-1 rounded-full bg-white px-2 text-[10px] font-bold text-[#07070b]"
+                    >
+                      <CornersIn size={11} weight="bold" />
+                      <span>Restore</span>
+                    </button>
+                  </div>
+                </div>
+              )}
               {isTheater && !chromeHidden && (
                 <div className="flex shrink-0 items-center justify-between gap-2 border-b border-white/10 bg-[#0e0a17]/95 px-3 py-2 backdrop-blur-xl sm:px-4">
                   <div className="flex min-w-0 items-center gap-2">
@@ -1029,8 +1092,10 @@ export function WatchPartyRoom({
                 <div
                   className={
                     isTheater
-                      ? "relative min-h-0 flex-1 bg-black"
-                      : "relative h-[310px] w-full bg-black sm:h-[420px] lg:h-[540px] xl:h-[580px]"
+                      ? "relative min-h-0 flex-1 overflow-hidden bg-black"
+                      : isMini
+                        ? "relative aspect-video w-full overflow-hidden bg-black"
+                        : "relative h-[310px] w-full overflow-hidden bg-black sm:h-[420px] lg:h-[540px] xl:h-[580px]"
                   }
                 >
                   <iframe
@@ -1038,13 +1103,17 @@ export function WatchPartyRoom({
                     ref={iframeRef}
                     src={embedUrl}
                     title={party.title}
-                    className="absolute inset-0 block h-full w-full border-0"
+                    className={
+                      isMini
+                        ? "absolute inset-0 block h-full w-full border-0"
+                        : "pwa-player-iframe"
+                    }
                     allow="autoplay; fullscreen; picture-in-picture; encrypted-media"
                     allowFullScreen
                   />
 
                   <TouchScrollShield
-                    disabled={isTheater}
+                    disabled={isTheater || isMini}
                     onTap={() => {
                       if (!party.started && canControl) {
                         handlePrimaryButton();
@@ -1336,12 +1405,42 @@ export function WatchPartyRoom({
                       type="button"
                       onClick={() => {
                         exitTheater();
+                        exitMini();
                         setSwitchOpen(true);
                       }}
                       className="btn-tactile rounded-full bg-white px-3.5 py-1 text-[11px] font-bold text-[#07070b]"
                     >
                       Change Title
                     </button>
+                  )}
+                </div>
+              )}
+
+              {!isTheater && !isMini && (
+                <div className="flex items-center justify-between gap-2 border-t border-white/[0.08] bg-[#0e0a17]/90 px-3.5 py-2 text-[11px]">
+                  <button
+                    type="button"
+                    onClick={toggleMini}
+                    className="btn-tactile inline-flex items-center gap-1.5 rounded-full border border-white/12 bg-white/[0.06] px-3 py-1 font-semibold text-white/90 hover:bg-white/12"
+                  >
+                    <PictureInPicture
+                      size={14}
+                      weight="fill"
+                      className="text-[#FF5C93]"
+                    />
+                    <span>Mini Player</span>
+                  </button>
+
+                  {isIosStandalone && (
+                    <a
+                      href={`/party/${party.code}`}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="btn-tactile inline-flex items-center gap-1.5 rounded-full border border-[#FF5C93]/35 bg-[#FF5C93]/12 px-3 py-1 font-semibold text-[#ffb3cd] hover:bg-[#FF5C93]/22"
+                    >
+                      <ArrowSquareOut size={13} weight="bold" className="text-[#FF5C93]" />
+                      <span>Open in Safari for PiP</span>
+                    </a>
                   )}
                 </div>
               )}

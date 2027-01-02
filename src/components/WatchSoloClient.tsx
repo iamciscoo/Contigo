@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
+  ArrowSquareOut,
   CheckCircle,
   ClosedCaptioning,
   CornersIn,
@@ -13,6 +14,7 @@ import {
   EyeSlash,
   Info,
   ListBullets,
+  PictureInPicture,
   UsersThree,
   WarningCircle,
   X,
@@ -41,6 +43,7 @@ import {
 } from "@/lib/client-id";
 import { saveLocalProgressItem } from "@/lib/local-library";
 import { buildTitleHref, buildWatchHref } from "@/lib/media-slug";
+import { detectInstallPlatform, isRunningStandalone } from "@/lib/pwa-install";
 import { formatClock } from "@/lib/sync";
 import { useTheaterFullscreen } from "@/lib/use-theater-fullscreen";
 import type {
@@ -90,16 +93,20 @@ export function WatchSoloClient({
   const [error, setError] = useState<string | null>(null);
   const [nameModalOpen, setNameModalOpen] = useState(false);
   const [theaterEpisodesOpen, setTheaterEpisodesOpen] = useState(false);
+  const [isIosStandalone, setIsIosStandalone] = useState(false);
 
   const stageRef = useRef<HTMLDivElement | null>(null);
   const iframeRef = useRef<HTMLIFrameElement | null>(null);
   const hasStartedRef = useRef(false);
   const {
     isTheater,
+    isMini,
     chromeHidden,
     eyeAwake,
     toggleTheater,
     exitTheater,
+    exitMini,
+    toggleMini,
     hideChrome,
     showChrome,
     wakeEye,
@@ -120,6 +127,13 @@ export function WatchSoloClient({
   useEffect(() => {
     window.scrollTo({ top: 0, behavior: "instant" });
     setSubtitleLang(loadLocalProfile().subtitleLang || "en");
+    setIsIosStandalone(
+      isRunningStandalone() &&
+        detectInstallPlatform(
+          window.navigator.userAgent,
+          window.navigator.maxTouchPoints
+        ) === "ios"
+    );
   }, [mediaType, tmdbId]);
 
   const effectiveSubParam = customSubtitle ? "off" : subtitleLang;
@@ -331,6 +345,7 @@ export function WatchSoloClient({
 
   function switchToWatchRoom() {
     exitTheater();
+    exitMini();
     const profile = loadLocalProfile();
     if (!hasCustomDisplayName(profile)) {
       setNameModalOpen(true);
@@ -465,15 +480,63 @@ export function WatchSoloClient({
           onChangeSize={setSubSize}
         />
 
-        {/* Main Cinema Stage: stays mounted across normal and Theater Fullscreen so playback never reloads */}
+        {isMini && !isTheater && (
+          <div className="glass-panel flex items-center justify-between gap-3 rounded-2xl border-[#ff5c93]/30 px-4 py-3 text-xs">
+            <span className="flex items-center gap-2 font-medium text-white/85">
+              <PictureInPicture
+                size={16}
+                weight="fill"
+                className="shrink-0 text-[#ff5c93]"
+              />
+              <span>Playing in Mini Player</span>
+            </span>
+            <button
+              type="button"
+              onClick={exitMini}
+              className="btn-tactile rounded-full bg-white px-3.5 py-1.5 text-[11px] font-bold text-[#07070b]"
+            >
+              Restore Player
+            </button>
+          </div>
+        )}
+
+        {/* Main Cinema Stage: stays mounted across normal, Mini Player, and Theater Fullscreen so playback never reloads */}
         <div
           ref={stageRef}
           className={
             isTheater
               ? "fixed inset-0 z-[90] flex h-[100dvh] w-[100dvw] flex-col overflow-hidden bg-black pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)]"
-              : "relative overflow-hidden rounded-3xl border border-white/12 bg-black shadow-2xl shadow-black/65"
+              : isMini
+                ? "fixed right-3 top-[calc(env(safe-area-inset-top)+4.25rem)] z-[60] w-[224px] overflow-hidden rounded-2xl border border-[#ff5c93]/45 bg-black shadow-[0_18px_48px_rgba(0,0,0,0.75)] sm:right-5 sm:top-20 sm:w-[320px]"
+                : "relative overflow-hidden rounded-3xl border border-white/12 bg-black shadow-2xl shadow-black/65"
           }
         >
+          {isMini && !isTheater && (
+            <div className="flex h-8 items-center justify-between gap-1.5 border-b border-white/10 bg-[#0e0a17]/95 px-2.5 text-[10px] font-semibold text-white/85">
+              <span className="truncate">{title}</span>
+              <div className="flex shrink-0 items-center gap-1">
+                <button
+                  type="button"
+                  onClick={toggleTheater}
+                  aria-label="Full screen"
+                  title="Full screen"
+                  className="btn-tactile inline-flex h-6 w-6 items-center justify-center rounded-full bg-white/10 text-white hover:bg-white/20"
+                >
+                  <CornersOut size={12} weight="bold" />
+                </button>
+                <button
+                  type="button"
+                  onClick={exitMini}
+                  aria-label="Restore player"
+                  title="Restore player"
+                  className="btn-tactile inline-flex h-6 items-center gap-1 rounded-full bg-white px-2 text-[10px] font-bold text-[#07070b]"
+                >
+                  <CornersIn size={11} weight="bold" />
+                  <span>Restore</span>
+                </button>
+              </div>
+            </div>
+          )}
           {isTheater && !chromeHidden && (
             <div className="flex shrink-0 items-center justify-between gap-2 border-b border-white/10 bg-[#0e0a17]/95 px-3 py-2 backdrop-blur-xl sm:px-4">
               <div className="flex min-w-0 items-center gap-2">
@@ -571,8 +634,10 @@ export function WatchSoloClient({
             <div
               className={
                 isTheater
-                  ? "relative min-h-0 flex-1 bg-black"
-                  : "relative h-[310px] w-full bg-black sm:h-[420px] lg:h-[580px] xl:h-[min(78dvh,680px)]"
+                  ? "relative min-h-0 flex-1 overflow-hidden bg-black"
+                  : isMini
+                    ? "relative aspect-video w-full overflow-hidden bg-black"
+                    : "relative h-[310px] w-full overflow-hidden bg-black sm:h-[420px] lg:h-[580px] xl:h-[min(78dvh,680px)]"
               }
             >
               <iframe
@@ -580,12 +645,16 @@ export function WatchSoloClient({
                 ref={iframeRef}
                 src={embedUrl}
                 title={title}
-                className="absolute inset-0 block h-full w-full border-0"
+                className={
+                  isMini
+                    ? "absolute inset-0 block h-full w-full border-0"
+                    : "pwa-player-iframe"
+                }
                 allow="autoplay; fullscreen; picture-in-picture; encrypted-media"
                 allowFullScreen
               />
               <TouchScrollShield
-                disabled={isTheater}
+                disabled={isTheater || isMini}
                 onTap={() => {
                   if (!hasStartedRef.current) {
                     sendBeamCubeCommand(iframeRef.current, { command: "play" });
@@ -694,6 +763,42 @@ export function WatchSoloClient({
               >
                 Browse Catalog
               </Link>
+            </div>
+          )}
+
+          {!isTheater && !isMini && (
+            <div className="flex items-center justify-between gap-2 border-t border-white/[0.08] bg-[#0e0a17]/90 px-3.5 py-2 text-[11px]">
+              <button
+                type="button"
+                onClick={toggleMini}
+                className="btn-tactile inline-flex items-center gap-1.5 rounded-full border border-white/12 bg-white/[0.06] px-3 py-1 font-semibold text-white/90 hover:bg-white/12"
+              >
+                <PictureInPicture
+                  size={14}
+                  weight="fill"
+                  className="text-[#ff5c93]"
+                />
+                <span>Mini Player</span>
+              </button>
+
+              {isIosStandalone && (
+                <a
+                  href={buildWatchHref(mediaType, tmdbId, title, {
+                    season: mediaType === "tv" ? season : undefined,
+                    episode: mediaType === "tv" ? episode : undefined,
+                    startSec:
+                      Math.floor(currentTime) >= 5
+                        ? Math.floor(currentTime)
+                        : undefined,
+                  })}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="btn-tactile inline-flex items-center gap-1.5 rounded-full border border-[#ff5c93]/35 bg-[#ff5c93]/12 px-3 py-1 font-semibold text-[#ffb3cd] hover:bg-[#ff5c93]/22"
+                >
+                  <ArrowSquareOut size={13} weight="bold" className="text-[#ff5c93]" />
+                  <span>Open in Safari for PiP</span>
+                </a>
+              )}
             </div>
           )}
         </div>

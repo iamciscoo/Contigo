@@ -42,6 +42,7 @@ export function useTheaterFullscreen(
   stageRef: RefObject<HTMLDivElement | null>
 ) {
   const [isTheater, setIsTheater] = useState(false);
+  const [isMini, setIsMini] = useState(false);
   const [isNativeFullscreen, setIsNativeFullscreen] = useState(false);
   const [chromeHidden, setChromeHidden] = useState(false);
   const [eyeAwake, setEyeAwake] = useState(false);
@@ -91,6 +92,18 @@ export function useTheaterFullscreen(
       clearWakeTimer();
     };
   }, [clearWakeTimer, isTheater]);
+
+  useEffect(() => {
+    if (typeof document === "undefined") return;
+    if (isMini && !isTheater) {
+      document.documentElement.dataset.mini = "true";
+    } else {
+      delete document.documentElement.dataset.mini;
+    }
+    return () => {
+      delete document.documentElement.dataset.mini;
+    };
+  }, [isMini, isTheater]);
 
   // Wake the translucent corner Eye whenever the user taps/interacts with the screen or iframe.
   useEffect(() => {
@@ -176,6 +189,7 @@ export function useTheaterFullscreen(
   }, [clearWakeTimer]);
 
   const enterTheater = useCallback(() => {
+    setIsMini(false);
     setIsTheater(true);
     const stage = stageRef.current as FullscreenCapableElement | null;
     if (!stage || !hasContainerFullscreenApi(stage)) return;
@@ -203,23 +217,48 @@ export function useTheaterFullscreen(
     }
   }, [enterTheater, exitTheater, isTheater]);
 
+  const enterMini = useCallback(() => {
+    if (isTheater) exitTheater();
+    setIsMini(true);
+  }, [exitTheater, isTheater]);
+
+  const exitMini = useCallback(() => {
+    setIsMini(false);
+  }, []);
+
+  const toggleMini = useCallback(() => {
+    if (isMini) {
+      setIsMini(false);
+    } else {
+      if (isTheater) exitTheater();
+      setIsMini(true);
+    }
+  }, [exitTheater, isMini, isTheater]);
+
   useEffect(() => {
-    if (!isTheater || isNativeFullscreen) return;
+    if ((!isTheater || isNativeFullscreen) && !isMini) return;
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape") exitTheater();
+      if (e.key === "Escape") {
+        if (isTheater && !isNativeFullscreen) exitTheater();
+        else if (isMini) setIsMini(false);
+      }
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [exitTheater, isNativeFullscreen, isTheater]);
+  }, [exitTheater, isMini, isNativeFullscreen, isTheater]);
 
   return {
     isTheater,
+    isMini,
     isNativeFullscreen,
     chromeHidden,
     eyeAwake,
     enterTheater,
     exitTheater,
     toggleTheater,
+    enterMini,
+    exitMini,
+    toggleMini,
     hideChrome,
     showChrome,
     wakeEye,

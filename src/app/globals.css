@@ -42,8 +42,34 @@ html[data-theater="true"] [data-scroll-progress] {
   display: none !important;
 }
 
-html[data-theater="true"] main {
+html[data-theater="true"] main,
+html[data-mini="true"] main {
   z-index: auto !important;
+}
+
+/* Fill player frame cleanly and cancel iOS standalone PWA safe-area insets that WebKit leaks into cross-origin iframes */
+.pwa-player-iframe {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+  border: 0;
+}
+
+@media (display-mode: standalone) {
+  .pwa-player-iframe {
+    top: calc(-1 * env(safe-area-inset-top, 0px));
+    right: auto;
+    bottom: auto;
+    left: calc(-1 * env(safe-area-inset-left, 0px));
+    width: calc(
+      100% + env(safe-area-inset-left, 0px) + env(safe-area-inset-right, 0px)
+    );
+    height: calc(
+      100% + env(safe-area-inset-top, 0px) + env(safe-area-inset-bottom, 0px)
+    );
+  }
 }
 
 /* Prevent iOS Safari auto-zoom on input focus without disabling pinch-to-zoom accessibility */
