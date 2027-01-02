@@ -15,6 +15,7 @@ import {
   formatClock,
   isEchoEvent,
   isRoomHost,
+  pickLowestRttOffset,
   shouldAcceptRevision,
 } from "../sync.ts";
 
@@ -149,11 +150,19 @@ describe("Watch Party ready-check and sync engine", () => {
     };
 
     const inSync = computeSyncCommands(
-      { isPlaying: true, currentTime: 202.2, ready: true },
+      { isPlaying: true, currentTime: 202.4, ready: true },
       remote,
       4000
     );
     assert.deepEqual(inSync.commands, []);
+
+    const leadSeek = computeSyncCommands(
+      { isPlaying: true, currentTime: 199, ready: true },
+      remote,
+      4000,
+      { seekLeadSec: 0.25 }
+    );
+    assert.deepEqual(leadSeek.commands, [{ command: "seek", time: 203.25 }]);
 
     const behind = computeSyncCommands(
       { isPlaying: false, currentTime: 197, ready: true },
@@ -217,8 +226,16 @@ describe("Watch Party ready-check and sync engine", () => {
     assert.equal(canControlRoom("host-1", members, "stranger"), false);
   });
 
-  it("computes NTP-style offset, revision ordering, and clock formatting", () => {
+  it("computes NTP-style offset, lowest-RTT selection, revision ordering, and clock formatting", () => {
     assert.equal(computeServerOffsetMs(1000, 1100, 1250), 200);
+    assert.equal(
+      pickLowestRttOffset([
+        { rttMs: 420, offsetMs: 180 },
+        { rttMs: 75, offsetMs: 42 },
+        { rttMs: 190, offsetMs: 95 },
+      ]),
+      42
+    );
     assert.equal(shouldAcceptRevision(3, 4), true);
     assert.equal(shouldAcceptRevision(3, 3), false);
     assert.equal(formatClock(65), "1:05");

@@ -162,9 +162,8 @@ export default function WatchPartyHubPage() {
               Watch Party
             </h1>
             <p className="mt-1 text-xs text-white/60">
-              Everyone presses Play to begin together. Any pause stops
-              immediately for the whole room, and resuming continues right where
-              you stopped.
+              The host starts playback for the whole room in sync. Grant admin
+              control anytime so your partner can pause or seek too.
             </p>
           </div>
           <span className="glass-pill inline-flex items-center gap-2 rounded-full px-3.5 py-1.5 text-xs font-medium text-white/80">

@@ -10,8 +10,6 @@ import {
 import {
   ChatCircleDots,
   Check,
-  CheckCircle,
-  Circle,
   Crown,
   HandWaving,
   PaperPlaneRight,
@@ -44,7 +42,6 @@ export function PartyChatPanel({
   participants,
   messages,
   currentClientId,
-  partyStarted,
   isHost,
   variant = "sidebar",
   onCloseSheet,
@@ -55,8 +52,37 @@ export function PartyChatPanel({
   const [sending, setSending] = useState(false);
   const [busyMemberId, setBusyMemberId] = useState<string | null>(null);
   const [dragY, setDragY] = useState(0);
+  const [inputFocused, setInputFocused] = useState(false);
+  const [keyboardOffsetPx, setKeyboardOffsetPx] = useState(0);
   const scrollAreaRef = useRef<HTMLDivElement>(null);
   const dragStartRef = useRef<{ y: number; time: number } | null>(null);
+
+  const isSheet = variant === "sheet";
+  const isTheater = variant === "theater";
+  const isCompact = isSheet || isTheater;
+  const keyboardActive = isSheet && (inputFocused || keyboardOffsetPx > 80);
+
+  // Track mobile virtual keyboard height cleanly via visualViewport so the composer floats right above the keyboard without covering the video.
+  useEffect(() => {
+    if (!isSheet || typeof window === "undefined" || !window.visualViewport) {
+      return;
+    }
+    const vv = window.visualViewport;
+    const syncViewport = () => {
+      const gap = Math.max(
+        0,
+        Math.round(window.innerHeight - (vv.height + vv.offsetTop))
+      );
+      setKeyboardOffsetPx(gap);
+    };
+    syncViewport();
+    vv.addEventListener("resize", syncViewport);
+    vv.addEventListener("scroll", syncViewport);
+    return () => {
+      vv.removeEventListener("resize", syncViewport);
+      vv.removeEventListener("scroll", syncViewport);
+    };
+  }, [isSheet]);
 
   // Scroll ONLY the internal chat feed (never scrollIntoView, which hijacks window.scrollY on page load).
   useEffect(() => {
@@ -64,7 +90,7 @@ export function PartyChatPanel({
     if (el) {
       el.scrollTop = el.scrollHeight;
     }
-  }, [messages.length]);
+  }, [messages.length, keyboardActive]);
 
   async function handleSubmit(e: FormEvent) {
     e.preventDefault();
@@ -92,7 +118,7 @@ export function PartyChatPanel({
   }
 
   function onHandlePointerDown(e: ReactPointerEvent<HTMLDivElement>) {
-    if (variant !== "sheet" || !onCloseSheet) return;
+    if (!isSheet || !onCloseSheet) return;
     dragStartRef.current = { y: e.clientY, time: performance.now() };
     try {
       e.currentTarget.setPointerCapture(e.pointerId);
@@ -123,9 +149,70 @@ export function PartyChatPanel({
     (p) => p.controlRequested && !p.isAdmin && !p.isHost
   );
 
-  const isSheet = variant === "sheet";
-  const isTheater = variant === "theater";
-  const isCompact = isSheet || isTheater;
+  // When mobile keyboard is open inside the sheet, collapse to a slim floating composer + last 2 lines so the video remains visible.
+  if (keyboardActive) {
+    const latestFew = messages.slice(-2);
+    return (
+      <aside
+        style={
+          keyboardOffsetPx > 0
+            ? { transform: `translateY(-${keyboardOffsetPx}px)` }
+            : undefined
+        }
+        className="w-full rounded-t-3xl border-t border-white/20 bg-[#120d1d]/96 shadow-[0_-14px_36px_rgba(0,0,0,0.8)] backdrop-blur-2xl"
+      >
+        {latestFew.length > 0 && (
+          <div className="space-y-1 border-b border-white/[0.07] px-4 py-2 text-[11px] text-white/75">
+            {latestFew.map((m) => (
+              <p key={m.id} className="truncate">
+                <strong className="text-[#ffb3cd]">{m.displayName}</strong>:{" "}
+                <span className="text-white/85">{m.body}</span>
+              </p>
+            ))}
+          </div>
+        )}
+        <form
+          onSubmit={handleSubmit}
+          className="flex items-center gap-2 px-3.5 py-2.5"
+        >
+          <input
+            type="text"
+            value={draft}
+            onChange={(e) => setDraft(e.target.value)}
+            onFocus={() => setInputFocused(true)}
+            onBlur={() => setInputFocused(false)}
+            maxLength={500}
+            autoFocus
+            placeholder="Message the party..."
+            aria-label="Send chat message"
+            className="h-11 min-w-0 flex-1 rounded-full border border-[#FF5C93]/55 bg-white/[0.09] px-4 text-base text-white placeholder:text-white/45 focus:border-[#FF5C93] focus:outline-none"
+          />
+          <button
+            type="submit"
+            disabled={!draft.trim() || sending}
+            onMouseDown={(e) => e.preventDefault()}
+            aria-label="Send"
+            className="btn-tactile inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-white text-[#07070b] hover:bg-white/90 disabled:opacity-40"
+          >
+            <PaperPlaneRight size={16} weight="fill" />
+          </button>
+          {onCloseSheet && (
+            <button
+              type="button"
+              onClick={() => {
+                setInputFocused(false);
+                onCloseSheet();
+              }}
+              aria-label="Close chat"
+              className="btn-tactile inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-white/10 text-white/80"
+            >
+              <X size={15} weight="bold" />
+            </button>
+          )}
+        </form>
+      </aside>
+    );
+  }
 
   return (
     <aside
@@ -138,7 +225,7 @@ export function PartyChatPanel({
         isTheater
           ? "flex h-[46dvh] w-full shrink-0 flex-col overflow-hidden border-t border-white/15 bg-[#120d1d]/96 backdrop-blur-2xl md:h-full md:w-[340px] md:border-l md:border-t-0"
           : isSheet
-            ? "flex h-[58dvh] max-h-[560px] w-full flex-col overflow-hidden rounded-t-[28px] border-t border-white/20 bg-[#120d1d]/96 backdrop-blur-2xl shadow-[0_-20px_54px_rgba(0,0,0,0.82)] transition-transform duration-200 ease-[var(--ease-drawer)]"
+            ? "flex h-[54dvh] max-h-[500px] w-full flex-col overflow-hidden rounded-t-[28px] border-t border-white/20 bg-[#120d1d]/96 shadow-[0_-20px_54px_rgba(0,0,0,0.82)] backdrop-blur-2xl transition-transform duration-200 ease-[var(--ease-drawer)]"
             : "glass-panel hidden h-[500px] flex-col overflow-hidden rounded-3xl xl:sticky xl:top-[96px] xl:flex xl:h-[min(720px,calc(100dvh-124px))] xl:min-h-[580px]"
       }
     >
@@ -249,23 +336,11 @@ export function PartyChatPanel({
               <span
                 key={p.clientId}
                 className={`inline-flex shrink-0 items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-medium ${
-                  !partyStarted && p.readyToPlay
-                    ? "border border-[#FF5C93]/45 bg-[#FF5C93]/15 text-[#ffb3cd]"
-                    : isMe
-                      ? "border border-white/25 bg-white/12 text-white"
-                      : "bg-white/[0.06] text-white/80"
+                  isMe
+                    ? "border border-white/25 bg-white/12 text-white"
+                    : "bg-white/[0.06] text-white/80"
                 }`}
               >
-                {!partyStarted &&
-                  (p.readyToPlay ? (
-                    <CheckCircle
-                      size={13}
-                      weight="fill"
-                      className="text-[#FF5C93]"
-                    />
-                  ) : (
-                    <Circle size={12} className="text-white/40" />
-                  ))}
                 {p.isHost ? (
                   <Crown
                     size={12}
@@ -324,8 +399,8 @@ export function PartyChatPanel({
       >
         {messages.length === 0 ? (
           <p className="py-8 text-center text-xs leading-relaxed text-white/45">
-            This is a private room. Tap Copy Invite Link or share the room code
-            to invite friends to watch in sync.
+            This is a private room. Tap Invite to send a WhatsApp or direct room
+            link to watch in sync.
           </p>
         ) : (
           messages.map((msg) => {
@@ -377,6 +452,8 @@ export function PartyChatPanel({
           type="text"
           value={draft}
           onChange={(e) => setDraft(e.target.value)}
+          onFocus={() => setInputFocused(true)}
+          onBlur={() => setInputFocused(false)}
           maxLength={500}
           placeholder="Message the party..."
           aria-label="Send chat message"

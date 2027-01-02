@@ -437,14 +437,14 @@ export default function SettingsPage() {
               type="text"
               value={linkInput}
               onChange={(e) => setLinkInput(e.target.value)}
-              placeholder="Already have a code? Paste 6 words here..."
+              placeholder="Paste your 6-word code here..."
               aria-label="Enter 6-word sync passcode"
-              className="h-11 min-w-0 flex-1 rounded-full border border-white/15 bg-black/40 px-4 font-mono text-base text-white placeholder:font-sans placeholder:text-white/40 focus:border-[#FF5C93]/70 focus:outline-none sm:text-xs"
+              className="h-12 min-h-[48px] w-full rounded-full border border-white/15 bg-black/40 px-4 font-mono text-base text-white placeholder:font-sans placeholder:text-white/45 focus:border-[#FF5C93]/70 focus:outline-none sm:h-11 sm:min-h-0 sm:min-w-0 sm:flex-1 sm:text-xs"
             />
             <button
               type="submit"
               disabled={syncBusy || !linkInput.trim()}
-              className="btn-tactile inline-flex h-11 shrink-0 items-center justify-center gap-1.5 rounded-full border border-[#FF5C93]/40 bg-[#FF5C93]/18 px-5 text-xs font-semibold text-[#ffb3cd] hover:bg-[#FF5C93]/28 disabled:opacity-50"
+              className="btn-tactile inline-flex h-12 shrink-0 items-center justify-center gap-1.5 rounded-full border border-[#FF5C93]/40 bg-[#FF5C93]/18 px-5 text-xs font-semibold text-[#ffb3cd] hover:bg-[#FF5C93]/28 disabled:opacity-50 sm:h-11"
             >
               <LinkSimple size={15} weight="bold" />
               <span>Link Device</span>

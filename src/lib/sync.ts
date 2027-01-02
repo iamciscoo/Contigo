@@ -29,12 +29,12 @@ export interface ReadyGateStatus {
   waitingNames: string[];
 }
 
-export const DEFAULT_DRIFT_THRESHOLD_SEC = 1.5;
-export const PASSIVE_DRIFT_THRESHOLD_SEC = 2.2;
-export const DRIFT_SEEK_COOLDOWN_MS = 6000;
-export const JOIN_SETTLE_MS = 3500;
-export const ECHO_SUPPRESSION_MS = 2600;
-export const SEEK_PAUSE_SUPPRESSION_MS = 1500;
+export const DEFAULT_DRIFT_THRESHOLD_SEC = 1.0;
+export const PASSIVE_DRIFT_THRESHOLD_SEC = 1.35;
+export const DRIFT_SEEK_COOLDOWN_MS = 5000;
+export const JOIN_SETTLE_MS = 2800;
+export const ECHO_SUPPRESSION_MS = 2400;
+export const SEEK_PAUSE_SUPPRESSION_MS = 1400;
 
 export function isRoomHost(
   hostClientId: string | null | undefined,
@@ -80,6 +80,19 @@ export function computeServerOffsetMs(
   return Math.round(serverNowMs - midpoint);
 }
 
+export function pickLowestRttOffset(
+  samples: Array<{ rttMs: number; offsetMs: number }>
+): number {
+  if (samples.length === 0) return 0;
+  let best = samples[0];
+  for (let i = 1; i < samples.length; i++) {
+    if (samples[i].rttMs < best.rttMs) {
+      best = samples[i];
+    }
+  }
+  return best.offsetMs;
+}
+
 export function computeExpectedTime(
   state: PlaybackSnapshot,
   serverNowMs: number
@@ -102,7 +115,11 @@ export function computeSyncCommands(
   local: LocalPlayerSnapshot,
   remote: PlaybackSnapshot,
   serverNowMs: number,
-  options?: { forceSeek?: boolean; driftThresholdSec?: number }
+  options?: {
+    forceSeek?: boolean;
+    driftThresholdSec?: number;
+    seekLeadSec?: number;
+  }
 ): { expectedTime: number; driftSec: number; commands: BeamCubeCommand[] } {
   const expectedTime = computeExpectedTime(remote, serverNowMs);
   const driftSec = local.currentTime - expectedTime;
@@ -121,9 +138,10 @@ export function computeSyncCommands(
     Boolean(options?.forceSeek) || Math.abs(driftSec) > threshold;
 
   if (needsSeek) {
+    const lead = shouldPlay ? Math.max(0, options?.seekLeadSec ?? 0) : 0;
     commands.push({
       command: "seek",
-      time: Number(expectedTime.toFixed(2)),
+      time: Number((expectedTime + lead).toFixed(2)),
     });
   }
 

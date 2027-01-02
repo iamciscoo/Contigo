@@ -498,10 +498,9 @@ export async function appwriteUpdatePartyState(input: {
   const requiresControl =
     input.action === "media" ||
     input.action === "force_start" ||
-    (currentParty.started &&
-      (input.action === "play" ||
-        input.action === "pause" ||
-        input.action === "seek"));
+    input.action === "play" ||
+    input.action === "pause" ||
+    input.action === "seek";
 
   if (
     requiresControl &&
@@ -567,9 +566,12 @@ export async function appwriteUpdatePartyState(input: {
     participants = await listActiveParticipants(code);
     systemNote =
       m.mediaType === "tv"
-        ? `switched to ${m.title} (S${String(m.season).padStart(2, "0")}E${String(m.episode).padStart(2, "0")}). Press Play together to begin.`
-        : `switched to ${m.title}. Press Play together to begin.`;
-  } else if (!currentParty.started && input.action === "force_start") {
+        ? `switched to ${m.title} (S${String(m.season).padStart(2, "0")}E${String(m.episode).padStart(2, "0")}).`
+        : `switched to ${m.title}.`;
+  } else if (
+    !currentParty.started &&
+    (input.action === "force_start" || input.action === "play")
+  ) {
     const [updated, allParticipants] = await Promise.all([
       db.updateRow<Models.DefaultRow>({
         databaseId,
@@ -603,71 +605,6 @@ export async function appwriteUpdatePartyState(input: {
     party = mapAppwritePartyDoc(updated);
     participants = await listActiveParticipants(code);
     systemNote = "started playback for everyone";
-  } else if (!currentParty.started && input.action === "play") {
-    const alreadyReady = Boolean(actorRow?.ready_to_play);
-    if (input.clientId && participantRowId && !alreadyReady) {
-      const isHost = currentParty.hostClientId === input.clientId;
-      await db.upsertRow<Models.DefaultRow>({
-        databaseId,
-        tableId: APPWRITE_COLLECTIONS.participants,
-        rowId: participantRowId,
-        data: {
-          party_code: code,
-          client_id: input.clientId,
-          display_name: input.displayName,
-          is_host: isHost,
-          is_admin: isHost || Boolean(actorRow?.is_admin),
-          control_requested: Boolean(actorRow?.control_requested),
-          ready_to_play: true,
-          last_seen_ms: serverNowMs,
-        },
-      });
-    }
-
-    participants = await listActiveParticipants(code);
-    const gate = evaluateReadyGate(participants);
-
-    if (gate.allReady) {
-      const updated = await db.updateRow<Models.DefaultRow>({
-        databaseId,
-        tableId: APPWRITE_COLLECTIONS.parties,
-        rowId: code,
-        data: {
-          started: true,
-          is_playing: true,
-          state_updated_at: serverNowMs,
-          revision: currentParty.revision + 1,
-          updated_by: input.displayName,
-          actor_client_id: "",
-        },
-      });
-      party = mapAppwritePartyDoc(updated);
-      systemNote =
-        gate.total > 1
-          ? `pressed Play (${gate.readyCount}/${gate.total}). Starting together!`
-          : "started playback";
-    } else if (alreadyReady) {
-      // Idempotent guard: ignore repeated ready taps so we never spam chat or waste DB writes.
-      return {
-        party: currentParty,
-        participants,
-        systemMessage: null,
-        serverNowMs,
-      };
-    } else {
-      const updated = await db.updateRow<Models.DefaultRow>({
-        databaseId,
-        tableId: APPWRITE_COLLECTIONS.parties,
-        rowId: code,
-        data: {
-          revision: currentParty.revision + 1,
-          updated_by: input.displayName,
-          actor_client_id: input.clientId,
-        },
-      });
-      party = mapAppwritePartyDoc(updated);
-      systemNote = `is ready to play (${gate.readyCount}/${gate.total})`;
-    }
   } else if (!currentParty.started && input.action === "unready") {
     if (input.clientId && participantRowId) {
       try {

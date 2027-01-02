@@ -186,13 +186,13 @@ export async function pgUpdatePartyState(input: {
   }
 
   const currentParty = mapPartyRow(existingRes.rows[0]);
+  // Only the Host or granted Room Admins can start, pause, seek, or switch titles.
   const requiresControl =
     input.action === "media" ||
     input.action === "force_start" ||
-    (currentParty.started &&
-      (input.action === "play" ||
-        input.action === "pause" ||
-        input.action === "seek"));
+    input.action === "play" ||
+    input.action === "pause" ||
+    input.action === "seek";
 
   if (requiresControl) {
     const activeMembers = await getActiveParticipants(code);
@@ -244,9 +244,12 @@ export async function pgUpdatePartyState(input: {
     participants = await getActiveParticipants(code);
     systemNote =
       m.mediaType === "tv"
-        ? `switched to ${m.title} (S${String(m.season).padStart(2, "0")}E${String(m.episode).padStart(2, "0")}). Press Play together to begin.`
-        : `switched to ${m.title}. Press Play together to begin.`;
-  } else if (!currentParty.started && input.action === "force_start") {
+        ? `switched to ${m.title} (S${String(m.season).padStart(2, "0")}E${String(m.episode).padStart(2, "0")}).`
+        : `switched to ${m.title}.`;
+  } else if (
+    !currentParty.started &&
+    (input.action === "force_start" || input.action === "play")
+  ) {
     const [res] = await Promise.all([
       pool.query(
         `UPDATE public.parties
@@ -265,63 +268,6 @@ export async function pgUpdatePartyState(input: {
     participants = await getActiveParticipants(code);
     broadcastActorId = undefined;
     systemNote = "started playback for everyone";
-  } else if (!currentParty.started && input.action === "play") {
-    let alreadyReady = false;
-    if (input.clientId) {
-      const prevMember = await pool.query(
-        "SELECT ready_to_play FROM public.party_participants WHERE party_code = $1 AND client_id = $2",
-        [code, input.clientId]
-      );
-      alreadyReady = Boolean(prevMember.rows[0]?.ready_to_play);
-
-      if (!alreadyReady) {
-        const isHost = currentParty.hostClientId === input.clientId;
-        await pool.query(
-          `INSERT INTO public.party_participants (party_code, client_id, display_name, is_host, is_admin, control_requested, ready_to_play, last_seen_at)
-           VALUES ($1, $2, $3, $4, $4, false, true, now())
-           ON CONFLICT (party_code, client_id)
-           DO UPDATE SET display_name = excluded.display_name, ready_to_play = true, last_seen_at = now()`,
-          [code, input.clientId, input.displayName, isHost]
-        );
-      }
-    }
-
-    participants = await getActiveParticipants(code);
-    const gate = evaluateReadyGate(participants);
-
-    if (gate.allReady) {
-      const res = await pool.query(
-        `UPDATE public.parties
-         SET started = true, is_playing = true, state_updated_at = $2,
-             revision = revision + 1, updated_by = $3
-         WHERE code = $1
-         RETURNING *`,
-        [code, serverNowMs, input.displayName]
-      );
-      party = mapPartyRow(res.rows[0]);
-      broadcastActorId = undefined;
-      systemNote =
-        gate.total > 1
-          ? `pressed Play (${gate.readyCount}/${gate.total}). Starting together!`
-          : "started playback";
-    } else if (alreadyReady) {
-      return {
-        party: currentParty,
-        participants,
-        systemMessage: null,
-        serverNowMs,
-      };
-    } else {
-      const res = await pool.query(
-        `UPDATE public.parties
-         SET revision = revision + 1, updated_by = $2
-         WHERE code = $1
-         RETURNING *`,
-        [code, input.displayName]
-      );
-      party = mapPartyRow(res.rows[0]);
-      systemNote = `is ready to play (${gate.readyCount}/${gate.total})`;
-    }
   } else if (!currentParty.started && input.action === "unready") {
     if (input.clientId) {
       await pool.query(

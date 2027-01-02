@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   CheckCircle,
+  ClosedCaptioning,
   CornersIn,
   CornersOut,
   Eye,
@@ -19,6 +20,13 @@ import {
 import { AppShell } from "./AppShell";
 import { DisplayNameModal } from "./DisplayNameModal";
 import { PlayerErrorNotice } from "./PlayerErrorNotice";
+import {
+  SubtitleControlSheet,
+  SubtitleOverlay,
+  type CustomSubtitleTrack,
+  type SubtitleSize,
+} from "./SubtitleManager";
+import { TouchScrollShield } from "./TouchScrollShield";
 import {
   buildBeamCubeEmbedUrl,
   parseBeamCubeMessage,
@@ -69,6 +77,11 @@ export function WatchSoloClient({
   const [availability, setAvailability] =
     useState<BeamCubeAvailability>(initialAvailability);
   const [subtitleLang, setSubtitleLang] = useState("en");
+  const [subtitlesOpen, setSubtitlesOpen] = useState(false);
+  const [customSubtitle, setCustomSubtitle] =
+    useState<CustomSubtitleTrack | null>(null);
+  const [subOffsetSec, setSubOffsetSec] = useState(0);
+  const [subSize, setSubSize] = useState<SubtitleSize>("md");
   const [currentTime, setCurrentTime] = useState(initialStartSec);
   const [duration, setDuration] = useState(0);
   const [playerError, setPlayerError] = useState<string | null>(null);
@@ -106,6 +119,8 @@ export function WatchSoloClient({
     setSubtitleLang(loadLocalProfile().subtitleLang || "en");
   }, [mediaType, tmdbId]);
 
+  const effectiveSubParam = customSubtitle ? "off" : subtitleLang;
+
   const embedUrl = useMemo(
     () =>
       buildBeamCubeEmbedUrl({
@@ -118,7 +133,7 @@ export function WatchSoloClient({
             ? initialStartSec
             : 0,
         autoplay: true,
-        sub: subtitleLang,
+        sub: effectiveSubParam,
         color: "ff5c93",
         next: false,
         episodes: false,
@@ -131,7 +146,7 @@ export function WatchSoloClient({
       initialSeason,
       initialEpisode,
       initialStartSec,
-      subtitleLang,
+      effectiveSubParam,
     ]
   );
 
@@ -366,6 +381,19 @@ export function WatchSoloClient({
           <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
+              onClick={() => setSubtitlesOpen((v) => !v)}
+              className={`btn-tactile inline-flex h-9 items-center gap-1.5 rounded-full border px-3.5 text-xs font-semibold ${
+                subtitlesOpen || customSubtitle
+                  ? "border-[#ff5c93]/50 bg-[#ff5c93]/18 text-[#ffb3cd]"
+                  : "border-white/15 bg-white/[0.07] text-white hover:bg-white/14"
+              }`}
+            >
+              <ClosedCaptioning size={15} weight="fill" className="text-[#ff5c93]" />
+              <span>{customSubtitle ? "Custom Subs" : "Subtitles"}</span>
+            </button>
+
+            <button
+              type="button"
               onClick={toggleTheater}
               title="Contigo Fullscreen (keeps Contigo controls on iPhone & desktop)"
               className="btn-tactile inline-flex h-9 items-center gap-1.5 rounded-full border border-[#ff5c93]/40 bg-[#ff5c93]/14 px-3.5 text-xs font-semibold text-[#ffb3cd] hover:bg-[#ff5c93]/24"
@@ -407,6 +435,27 @@ export function WatchSoloClient({
             <span>{error}</span>
           </div>
         )}
+
+        <SubtitleControlSheet
+          open={subtitlesOpen}
+          subtitleLang={subtitleLang}
+          customTrack={customSubtitle}
+          offsetSec={subOffsetSec}
+          size={subSize}
+          onClose={() => setSubtitlesOpen(false)}
+          onChangeLang={(nextLang) => {
+            setSubtitleLang(nextLang);
+            const current = loadLocalProfile();
+            saveLocalProfile({ ...current, subtitleLang: nextLang });
+          }}
+          onLoadCustomTrack={(track) => {
+            setCustomSubtitle(track);
+            setSubOffsetSec(0);
+          }}
+          onClearCustomTrack={() => setCustomSubtitle(null)}
+          onChangeOffset={setSubOffsetSec}
+          onChangeSize={setSubSize}
+        />
 
         {/* Main Cinema Stage: stays mounted across normal and Theater Fullscreen so playback never reloads */}
         <div
@@ -513,16 +562,23 @@ export function WatchSoloClient({
           >
             <div className={isTheater ? "relative min-h-0 flex-1 bg-black" : "relative"}>
               <iframe
-                key={`${mediaType}:${tmdbId}:${season}:${episode}:${subtitleLang}`}
+                key={`${mediaType}:${tmdbId}:${season}:${episode}:${effectiveSubParam}`}
                 src={embedUrl}
                 title={title}
                 className={
                   isTheater
                     ? "h-full w-full border-0"
-                    : "aspect-video w-full min-h-[310px] border-0 sm:min-h-[380px] lg:min-h-[580px] xl:max-h-[78dvh]"
+                    : "aspect-video w-full border-0 sm:min-h-[380px] lg:min-h-[580px] xl:max-h-[78dvh]"
                 }
                 allow="autoplay; fullscreen; picture-in-picture; encrypted-media"
                 allowFullScreen
+              />
+              <TouchScrollShield disabled={isTheater} />
+              <SubtitleOverlay
+                track={customSubtitle}
+                currentTime={currentTime}
+                offsetSec={subOffsetSec}
+                size={subSize}
               />
             </div>
 

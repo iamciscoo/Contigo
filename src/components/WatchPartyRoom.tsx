@@ -15,8 +15,7 @@ import {
   ArrowsClockwise,
   ChatCircleDots,
   Check,
-  CheckCircle,
-  Circle,
+  ClosedCaptioning,
   Copy,
   CornersIn,
   CornersOut,
@@ -45,6 +44,13 @@ import { DisplayNameModal } from "./DisplayNameModal";
 import { GlassSelect } from "./GlassSelect";
 import { PartyChatPanel } from "./PartyChatPanel";
 import { PlayerErrorNotice } from "./PlayerErrorNotice";
+import {
+  SubtitleControlSheet,
+  SubtitleOverlay,
+  type CustomSubtitleTrack,
+  type SubtitleSize,
+} from "./SubtitleManager";
+import { TouchScrollShield } from "./TouchScrollShield";
 import { buildBeamCubeEmbedUrl } from "@/lib/beamcube";
 import { buildWatchHref } from "@/lib/media-slug";
 import { hasCustomDisplayName, loadLocalProfile, saveLocalProfile } from "@/lib/client-id";
@@ -99,11 +105,11 @@ export function WatchPartyRoom({
     duration,
     localIsPlaying,
     driftSec,
+    syncing,
+    syncReason,
     mutedForAutoplay,
     playerError,
     permissionNotice,
-    readyGate,
-    amIReady,
     isHost,
     isAdmin,
     canControl,
@@ -120,6 +126,12 @@ export function WatchPartyRoom({
 
   const [copiedLink, setCopiedLink] = useState(false);
   const [copiedCode, setCopiedCode] = useState(false);
+  const [inviteOpen, setInviteOpen] = useState(false);
+  const [subtitlesOpen, setSubtitlesOpen] = useState(false);
+  const [customSubtitle, setCustomSubtitle] =
+    useState<CustomSubtitleTrack | null>(null);
+  const [subOffsetSec, setSubOffsetSec] = useState(0);
+  const [subSize, setSubSize] = useState<SubtitleSize>("md");
   const [requestingControl, setRequestingControl] = useState(false);
   const [nameConfirmed, setNameConfirmed] = useState(false);
   const [mobileChatOpen, setMobileChatOpen] = useState(false);
@@ -242,6 +254,8 @@ export function WatchPartyRoom({
     };
   }
 
+  const effectiveSubParam = customSubtitle ? "off" : profile.subtitleLang || "en";
+
   const embedUrl = useMemo(() => {
     if (!party) return "";
     return buildBeamCubeEmbedUrl({
@@ -251,13 +265,13 @@ export function WatchPartyRoom({
       episode: party.episode,
       startSec: initialStartRef.current.startSec,
       autoplay: initialStartRef.current.autoplay,
-      sub: profile.subtitleLang || "en",
+      sub: effectiveSubParam,
       color: "ff5c93",
       next: false,
       episodes: false,
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [mediaKey, profile.subtitleLang]);
+  }, [mediaKey, effectiveSubParam]);
 
   useEffect(() => {
     if (!party || party.mediaType !== "tv") {
@@ -372,15 +386,11 @@ export function WatchPartyRoom({
     setActionBusy(true);
     try {
       if (!party.started) {
-        if (amIReady) {
-          await sendPlaybackAction("unready", party.positionSec);
-        } else {
-          await sendPlaybackAction("play", party.positionSec);
-        }
+        await sendPlaybackAction("play", party.positionSec, true);
       } else if (party.isPlaying) {
-        await sendPlaybackAction("pause", localTime);
+        await sendPlaybackAction("pause", localTime, false);
       } else {
-        await sendPlaybackAction("play", localTime);
+        await sendPlaybackAction("play", localTime, true);
       }
     } finally {
       setActionBusy(false);
@@ -519,14 +529,20 @@ export function WatchPartyRoom({
             >
               <span
                 className={`h-1.5 w-1.5 rounded-full ${
-                  !party.started || inSync ? "bg-[#FF5C93]" : "bg-amber-400"
+                  syncing
+                    ? "animate-ping bg-[#FF5C93]"
+                    : !party.started || inSync
+                      ? "bg-[#FF5C93]"
+                      : "bg-amber-400"
                 }`}
               />
-              {!party.started
-                ? `Ready Check ${readyGate.readyCount}/${Math.max(1, readyGate.total)}`
-                : inSync
-                  ? "In Sync"
-                  : `Drift ${driftSec > 0 ? "+" : ""}${driftSec.toFixed(1)}s`}
+              {syncing
+                ? "Syncing..."
+                : !party.started
+                  ? `Waiting for ${party.hostName}`
+                  : inSync
+                    ? "In Sync"
+                    : `Drift ${driftSec > 0 ? "+" : ""}${driftSec.toFixed(1)}s`}
             </span>
 
             <span
@@ -571,33 +587,32 @@ export function WatchPartyRoom({
             </span>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
             <button
               type="button"
               onClick={toggleTheater}
               title="Contigo Fullscreen (keeps Sync Controls & Party Chat on iPhone & desktop)"
               className="btn-tactile inline-flex h-9 items-center gap-1.5 rounded-full border border-[#FF5C93]/40 bg-[#FF5C93]/14 px-3.5 text-xs font-semibold text-[#ffb3cd] hover:bg-[#FF5C93]/24"
             >
-              <CornersOut size={15} weight="bold" className="text-[#FF5C93]" />
+              <CornersOut size={14} weight="bold" className="text-[#FF5C93]" />
               <span>Full Screen</span>
             </button>
 
             <button
               type="button"
-              onClick={() => setMobileChatOpen(true)}
-              className="btn-tactile relative inline-flex h-9 items-center gap-1.5 rounded-full border border-white/15 bg-white/[0.07] px-3.5 text-xs font-semibold text-white hover:bg-white/14 xl:hidden"
+              onClick={() => {
+                setSubtitlesOpen((v) => !v);
+                setInviteOpen(false);
+                setSwitchOpen(false);
+              }}
+              className={`btn-tactile inline-flex h-9 items-center gap-1.5 rounded-full border px-3.5 text-xs font-semibold ${
+                subtitlesOpen || customSubtitle
+                  ? "border-[#FF5C93]/55 bg-[#FF5C93]/18 text-[#ffb3cd]"
+                  : "border-white/15 bg-white/[0.07] text-white hover:bg-white/14"
+              }`}
             >
-              <ChatCircleDots
-                size={15}
-                weight="fill"
-                className="text-[#FF5C93]"
-              />
-              <span>Chat ({participants.length})</span>
-              {mobileChatBadge > 0 && (
-                <span className="inline-flex h-4 min-w-[16px] items-center justify-center rounded-full bg-[#FF5C93] px-1 text-[10px] font-bold text-[#16050c]">
-                  {mobileChatBadge}
-                </span>
-              )}
+              <ClosedCaptioning size={15} weight="fill" className="text-[#FF5C93]" />
+              <span>{customSubtitle ? "Custom Subs" : "Subtitles"}</span>
             </button>
 
             <button
@@ -609,54 +624,102 @@ export function WatchPartyRoom({
               className="btn-tactile inline-flex h-9 items-center gap-1.5 rounded-full border border-white/15 bg-white/[0.07] px-3.5 text-xs font-semibold text-white hover:bg-white/14"
             >
               <MonitorPlay size={14} weight="bold" className="text-[#FF5C93]" />
-              <span>Watch Solo</span>
+              <span>Solo</span>
             </button>
 
             {canControl && (
               <button
                 type="button"
-                onClick={() => setSwitchOpen((v) => !v)}
+                onClick={() => {
+                  setSwitchOpen((v) => !v);
+                  setSubtitlesOpen(false);
+                  setInviteOpen(false);
+                }}
                 className="btn-tactile inline-flex h-9 items-center gap-1.5 rounded-full border border-white/15 bg-white/[0.07] px-3.5 text-xs font-semibold text-white hover:bg-white/14"
               >
                 <MagnifyingGlass size={14} weight="bold" />
-                <span>Change Title</span>
+                <span>Switch</span>
               </button>
             )}
 
             <button
               type="button"
-              onClick={openWhatsAppInvite}
-              title="Send invite on WhatsApp"
-              className="btn-tactile inline-flex h-9 items-center gap-1.5 rounded-full border border-emerald-400/35 bg-emerald-500/15 px-3.5 text-xs font-semibold text-emerald-200 hover:bg-emerald-500/25"
-            >
-              <WhatsappLogo size={15} weight="fill" className="text-emerald-400" />
-              <span>WhatsApp</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={shareNativeInvite}
+              onClick={() => {
+                setInviteOpen((v) => !v);
+                setSubtitlesOpen(false);
+                setSwitchOpen(false);
+              }}
               className="btn-tactile inline-flex h-9 items-center gap-1.5 rounded-full bg-white px-4 text-xs font-bold text-[#07070b] hover:bg-white/90"
             >
-              {copiedLink ? (
-                <Check size={14} weight="bold" />
-              ) : (
-                <ShareNetwork size={14} weight="bold" className="text-[#FF5C93]" />
-              )}
-              <span>{copiedLink ? "Link Copied" : "Invite"}</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={copyInviteLink}
-              aria-label="Copy invite link"
-              title="Copy invite link"
-              className="btn-tactile inline-flex h-9 w-9 items-center justify-center rounded-full border border-white/15 bg-white/[0.07] text-white/85 hover:bg-white/14"
-            >
-              {copiedLink ? <Check size={14} weight="bold" className="text-[#FF5C93]" /> : <Copy size={14} />}
+              <ShareNetwork size={14} weight="bold" className="text-[#FF5C93]" />
+              <span>Invite</span>
             </button>
           </div>
         </div>
+
+        {/* Origin-aware Clean Invite Share Card (WhatsApp, OS Share, Copy Link) */}
+        {inviteOpen && (
+          <div className="popover-enter glass-panel origin-top flex flex-wrap items-center justify-between gap-3 rounded-3xl border-[#FF5C93]/30 p-4 sm:px-5">
+            <div className="min-w-0">
+              <p className="text-xs font-bold text-white">
+                Invite Partner or Friends to Room {party.code}
+              </p>
+              <p className="mt-0.5 text-[11px] text-white/60">
+                Shares a direct link with the movie poster preview.
+              </p>
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={openWhatsAppInvite}
+                className="btn-tactile inline-flex h-9 items-center gap-1.5 rounded-full border border-emerald-400/35 bg-emerald-500/15 px-4 text-xs font-semibold text-emerald-200 hover:bg-emerald-500/25"
+              >
+                <WhatsappLogo size={15} weight="fill" className="text-emerald-400" />
+                <span>WhatsApp</span>
+              </button>
+              <button
+                type="button"
+                onClick={shareNativeInvite}
+                className="btn-tactile inline-flex h-9 items-center gap-1.5 rounded-full bg-white px-4 text-xs font-bold text-[#07070b] hover:bg-white/90"
+              >
+                <ShareNetwork size={14} weight="bold" className="text-[#FF5C93]" />
+                <span>Share</span>
+              </button>
+              <button
+                type="button"
+                onClick={copyInviteLink}
+                className="btn-tactile inline-flex h-9 items-center gap-1.5 rounded-full border border-white/15 bg-white/[0.08] px-3.5 text-xs font-semibold text-white hover:bg-white/15"
+              >
+                {copiedLink ? (
+                  <Check size={14} weight="bold" className="text-[#FF5C93]" />
+                ) : (
+                  <Copy size={14} />
+                )}
+                <span>{copiedLink ? "Copied" : "Copy Link"}</span>
+              </button>
+            </div>
+          </div>
+        )}
+
+        <SubtitleControlSheet
+          open={subtitlesOpen}
+          subtitleLang={profile.subtitleLang || "en"}
+          customTrack={customSubtitle}
+          offsetSec={subOffsetSec}
+          size={subSize}
+          onClose={() => setSubtitlesOpen(false)}
+          onChangeLang={(nextLang) => {
+            const current = loadLocalProfile();
+            saveLocalProfile({ ...current, subtitleLang: nextLang });
+          }}
+          onLoadCustomTrack={(track) => {
+            setCustomSubtitle(track);
+            setSubOffsetSec(0);
+          }}
+          onClearCustomTrack={() => setCustomSubtitle(null)}
+          onChangeOffset={setSubOffsetSec}
+          onChangeSize={setSubSize}
+        />
 
         {permissionNotice && (
           <div className="popover-enter flex items-center gap-2.5 rounded-2xl border border-[#FF5C93]/35 bg-[#FF5C93]/14 px-4 py-2.5 text-xs font-medium text-[#ffb3cd]">
@@ -804,11 +867,13 @@ export function WatchPartyRoom({
                         }`}
                       />
                       <span>
-                        {!party.started
-                          ? `Ready ${readyGate.readyCount}/${Math.max(1, readyGate.total)}`
-                          : inSync
-                            ? "In Sync"
-                            : `Drift ${driftSec.toFixed(1)}s`}
+                        {syncing
+                          ? "Syncing..."
+                          : !party.started
+                            ? `Waiting for ${party.hostName}`
+                            : inSync
+                              ? "In Sync"
+                              : `Drift ${driftSec.toFixed(1)}s`}
                       </span>
                     </span>
                   </div>
@@ -906,18 +971,40 @@ export function WatchPartyRoom({
                   }
                 >
                   <iframe
-                    key={mediaKey}
+                    key={`${mediaKey}:${effectiveSubParam}`}
                     ref={iframeRef}
                     src={embedUrl}
                     title={party.title}
                     className={
                       isTheater
                         ? "h-full w-full border-0"
-                        : "aspect-video w-full min-h-[310px] border-0 sm:min-h-[380px] lg:min-h-[540px] xl:min-h-[580px]"
+                        : "aspect-video w-full border-0 sm:min-h-[380px] lg:min-h-[540px] xl:min-h-[580px]"
                     }
                     allow="autoplay; fullscreen; picture-in-picture; encrypted-media"
                     allowFullScreen
                   />
+
+                  <TouchScrollShield disabled={isTheater} />
+
+                  <SubtitleOverlay
+                    track={customSubtitle}
+                    currentTime={localTime}
+                    offsetSec={subOffsetSec}
+                    size={subSize}
+                  />
+
+                  {/* Crisp non-blocking Syncing Spinner Overlay while catching up or aligning drift */}
+                  {syncing && (
+                    <div
+                      aria-live="polite"
+                      className="pointer-events-none absolute inset-0 z-20 flex items-center justify-center bg-black/25 backdrop-blur-[1px] transition-opacity duration-200"
+                    >
+                      <div className="inline-flex items-center gap-2.5 rounded-full border border-[#FF5C93]/45 bg-[#120d1d]/90 px-4 py-2 text-xs font-semibold text-white shadow-2xl backdrop-blur-md">
+                        <span className="h-4 w-4 animate-[spin_650ms_linear_infinite] rounded-full border-2 border-[#FF5C93]/30 border-t-[#FF5C93]" />
+                        <span>{syncReason ?? "Syncing with room..."}</span>
+                      </div>
+                    </div>
+                  )}
 
                   {mutedForAutoplay && (
                     <button
@@ -987,51 +1074,36 @@ export function WatchPartyRoom({
                   {!party.started ? (
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <span className="text-xs font-medium text-white/75">
-                        {readyGate.waitingNames.length > 0 && amIReady
-                          ? `Waiting for ${readyGate.waitingNames.join(", ")}`
-                          : "Everyone presses Play to start together"}
+                        {canControl
+                          ? "Start playback whenever you are ready"
+                          : `Waiting for ${party.hostName} to start playback`}
                       </span>
                       <div className="flex items-center gap-2">
-                        <button
-                          type="button"
-                          disabled={actionBusy}
-                          onClick={handlePrimaryButton}
-                          className={`btn-tactile inline-flex h-8 items-center gap-1.5 rounded-full px-4 text-xs font-bold ${
-                            amIReady
-                              ? "border border-[#FF5C93]/50 bg-[#FF5C93]/18 text-[#ffb3cd]"
-                              : "bg-white text-[#07070b]"
-                          }`}
-                        >
-                          {amIReady ? (
-                            <CheckCircle
-                              size={15}
-                              weight="fill"
-                              className="text-[#FF5C93]"
-                            />
-                          ) : (
-                            <Play size={14} weight="fill" />
-                          )}
-                          <span>
-                            {amIReady
-                              ? `Ready (${readyGate.readyCount}/${Math.max(1, readyGate.total)})`
-                              : `Press Play (${readyGate.readyCount}/${Math.max(1, readyGate.total)})`}
-                          </span>
-                        </button>
-                        {canControl && readyGate.total > 1 && (
+                        {canControl ? (
                           <button
                             type="button"
                             disabled={actionBusy}
-                            onClick={() =>
-                              sendPlaybackAction("force_start", party.positionSec)
-                            }
-                            className="btn-tactile inline-flex h-8 items-center gap-1 rounded-full bg-white/12 px-3 text-[11px] font-semibold text-white hover:bg-white/20"
+                            onClick={handlePrimaryButton}
+                            className="btn-tactile inline-flex h-8 items-center gap-1.5 rounded-full bg-white px-4 text-xs font-bold text-[#07070b]"
                           >
-                            <Play
-                              size={12}
-                              weight="fill"
-                              className="text-[#FF5C93]"
-                            />
-                            <span>Start Now</span>
+                            <Play size={14} weight="fill" />
+                            <span>Start Playback</span>
+                          </button>
+                        ) : (
+                          <button
+                            type="button"
+                            disabled={requestingControl || controlRequested}
+                            onClick={handleRequestControl}
+                            className={`btn-tactile inline-flex h-8 items-center gap-1.5 rounded-full px-3 text-[11px] font-semibold ${
+                              controlRequested
+                                ? "border border-[#FF5C93]/40 bg-[#FF5C93]/15 text-[#ffb3cd]"
+                                : "bg-white text-[#07070b]"
+                            }`}
+                          >
+                            <HandWaving size={14} weight="fill" />
+                            <span>
+                              {controlRequested ? "Requested..." : "Request Control"}
+                            </span>
                           </button>
                         )}
                       </div>
@@ -1209,121 +1281,61 @@ export function WatchPartyRoom({
               )}
             </div>
 
-            {/* Ready-Check Gate (before playback starts) OR Live Sync Controls (once started) */}
+            {/* Host/Admin Start Card (before playback starts) OR Live Sync Controls (once started) */}
             {!party.started ? (
               <div className="glass-panel rounded-3xl border-[#FF5C93]/25 p-5 sm:p-6">
                 <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
                   <div className="space-y-1">
                     <p className="text-sm font-bold text-white">
-                      Everyone presses Play to start together
+                      {canControl
+                        ? "Ready to start the movie?"
+                        : `Waiting for ${party.hostName} to start`}
                     </p>
                     <p className="text-xs leading-relaxed text-white/60">
-                      {readyGate.waitingNames.length > 0 && amIReady
-                        ? `Waiting for ${readyGate.waitingNames.join(", ")} to press Play.`
-                        : "Once all viewers in this room press Play, the video starts at the exact same moment."}
+                      {canControl
+                        ? "Press Start whenever you are ready. Everyone in the room syncs immediately, and only hosts or admins can pause or seek."
+                        : "Playback begins automatically when the host starts. Request admin control if you want pause and seek access."}
                     </p>
                   </div>
 
                   <div className="flex flex-wrap items-center gap-2.5">
-                    <button
-                      type="button"
-                      disabled={actionBusy}
-                      onClick={handlePrimaryButton}
-                      className={`btn-tactile inline-flex h-12 shrink-0 items-center gap-2.5 whitespace-nowrap rounded-full px-6 text-sm font-bold shadow-lg ${
-                        amIReady
-                          ? "border border-[#FF5C93]/50 bg-[#FF5C93]/18 text-[#ffb3cd] hover:bg-[#FF5C93]/25"
-                          : "sync-pulse bg-white text-[#07070b] hover:bg-white/90"
-                      }`}
-                    >
-                      <span
-                        className={`state-label inline-flex items-center gap-2 ${
-                          actionBusy ? "state-label-blur" : ""
-                        }`}
-                      >
-                        {amIReady ? (
-                          <>
-                            <CheckCircle
-                              size={18}
-                              weight="fill"
-                              className="text-[#FF5C93]"
-                            />
-                            <span>
-                              Ready ({readyGate.readyCount}/
-                              {Math.max(1, readyGate.total)}) · Cancel
-                            </span>
-                          </>
-                        ) : (
-                          <>
-                            <Play size={17} weight="fill" />
-                            <span>
-                              Press Play ({readyGate.readyCount}/
-                              {Math.max(1, readyGate.total)})
-                            </span>
-                          </>
-                        )}
-                      </span>
-                    </button>
-
-                    {canControl && readyGate.total > 1 && (
+                    {canControl ? (
                       <button
                         type="button"
                         disabled={actionBusy}
-                        onClick={() =>
-                          sendPlaybackAction("force_start", party.positionSec)
-                        }
-                        className="btn-tactile inline-flex h-12 items-center gap-2 rounded-full border border-white/18 bg-white/[0.08] px-4 text-xs font-semibold text-white hover:bg-white/15"
+                        onClick={handlePrimaryButton}
+                        className="btn-tactile sync-pulse inline-flex h-12 shrink-0 items-center gap-2.5 whitespace-nowrap rounded-full bg-white px-6 text-sm font-bold text-[#07070b] shadow-lg hover:bg-white/90 disabled:opacity-60"
                       >
-                        <Play size={14} weight="fill" className="text-[#FF5C93]" />
-                        <span>Start Now</span>
+                        <Play size={17} weight="fill" />
+                        <span>Start for Everyone</span>
                       </button>
-                    )}
-                  </div>
-                </div>
-
-                {/* Per-viewer ready pills + quick 1-tap invite when waiting for partner */}
-                <div className="mt-5 flex flex-wrap items-center justify-between gap-3 border-t border-white/[0.08] pt-4">
-                  <div className="flex flex-wrap gap-2.5">
-                    {participants.map((p) => (
-                      <span
-                        key={p.clientId}
-                        className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-medium ${
-                          p.readyToPlay
-                            ? "bg-[#FF5C93]/15 text-[#ffb3cd] ring-1 ring-[#FF5C93]/40"
-                            : "bg-white/[0.05] text-white/60 ring-1 ring-white/10"
+                    ) : (
+                      <button
+                        type="button"
+                        disabled={requestingControl || controlRequested}
+                        onClick={handleRequestControl}
+                        className={`btn-tactile inline-flex h-11 items-center gap-2 rounded-full px-5 text-xs font-bold ${
+                          controlRequested
+                            ? "border border-[#FF5C93]/40 bg-[#FF5C93]/15 text-[#ffb3cd]"
+                            : "bg-white text-[#07070b] hover:bg-white/90"
                         }`}
                       >
-                        {p.readyToPlay ? (
-                          <CheckCircle
-                            size={14}
-                            weight="fill"
-                            className="text-[#FF5C93]"
-                          />
-                        ) : (
-                          <Circle size={13} className="text-white/40" />
-                        )}
-                        <span>{p.displayName}</span>
-                        <span className="text-[10px] opacity-70">
-                          {p.readyToPlay ? "Ready" : "Waiting"}
+                        <HandWaving size={16} weight="fill" />
+                        <span>
+                          {controlRequested
+                            ? "Waiting for Host Approval..."
+                            : "Request Control"}
                         </span>
-                      </span>
-                    ))}
-                  </div>
-                  <div className="flex flex-wrap items-center gap-2">
+                      </button>
+                    )}
+
                     <button
                       type="button"
                       onClick={openWhatsAppInvite}
-                      className="btn-tactile inline-flex h-8 items-center gap-1.5 rounded-full border border-emerald-400/35 bg-emerald-500/15 px-3 text-[11px] font-semibold text-emerald-200 hover:bg-emerald-500/25"
+                      className="btn-tactile inline-flex h-11 items-center gap-1.5 rounded-full border border-emerald-400/35 bg-emerald-500/15 px-4 text-xs font-semibold text-emerald-200 hover:bg-emerald-500/25"
                     >
-                      <WhatsappLogo size={14} weight="fill" className="text-emerald-400" />
+                      <WhatsappLogo size={15} weight="fill" className="text-emerald-400" />
                       <span>Invite on WhatsApp</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={shareNativeInvite}
-                      className="btn-tactile inline-flex h-8 items-center gap-1.5 rounded-full border border-[#FF5C93]/40 bg-[#FF5C93]/15 px-3 text-[11px] font-semibold text-[#ffb3cd] hover:bg-[#FF5C93]/25"
-                    >
-                      <ShareNetwork size={13} weight="bold" />
-                      <span>Share Room</span>
                     </button>
                   </div>
                 </div>
@@ -1713,26 +1725,6 @@ export function WatchPartyRoom({
           />
         </div>
       </div>
-
-      {/* Floating 1-Tap Mobile Chat Launcher above the bottom glass dock */}
-      {!mobileChatOpen && !isTheater && (
-        <button
-          type="button"
-          onClick={() => setMobileChatOpen(true)}
-          aria-label="Open party chat"
-          className={`glass-pill btn-tactile fixed bottom-[calc(5.25rem+env(safe-area-inset-bottom))] right-4 z-40 inline-flex h-12 items-center gap-2 rounded-full border-[#FF5C93]/45 bg-[#1a1124]/88 pl-3.5 pr-4 text-xs font-bold text-white shadow-[0_12px_32px_rgba(0,0,0,0.6)] xl:hidden ${
-            mobileChatBadge > 0 ? "sync-pulse" : ""
-          }`}
-        >
-          <ChatCircleDots size={20} weight="fill" className="text-[#FF5C93]" />
-          <span>Chat</span>
-          {mobileChatBadge > 0 && (
-            <span className="inline-flex h-5 min-w-[20px] items-center justify-center rounded-full bg-[#FF5C93] px-1.5 text-[11px] font-extrabold text-[#16050c]">
-              {mobileChatBadge}
-            </span>
-          )}
-        </button>
-      )}
 
       {/* Half-Height Frosted Mobile Chat Sheet portaled above the mobile dock while keeping video visible */}
       {mobileChatOpen &&
