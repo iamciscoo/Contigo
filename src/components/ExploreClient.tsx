@@ -27,6 +27,7 @@ import {
   readLocalFavorites,
   toggleLocalFavoriteItem,
 } from "@/lib/local-library";
+import { buildPersonHref } from "@/lib/media-slug";
 import type {
   FavoriteItem,
   GenreItem,
@@ -380,7 +381,7 @@ export function ExploreClient({
               {initialPeople.map((person) => (
                 <Link
                   key={person.id}
-                  href={`/person/${person.id}`}
+                  href={buildPersonHref(person.id, person.name)}
                   prefetch={false}
                   className="btn-tactile group flex w-24 shrink-0 snap-start flex-col items-center text-center focus:outline-none sm:w-28"
                 >

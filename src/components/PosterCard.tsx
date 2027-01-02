@@ -3,6 +3,7 @@
 import Image from "next/image";
 import Link from "next/link";
 import { Heart, Star, UsersThree } from "@phosphor-icons/react";
+import { buildTitleHref } from "@/lib/media-slug";
 import type { MediaItem } from "@/lib/types";
 
 interface PosterCardProps {
@@ -27,6 +28,7 @@ export function PosterCard({
     : item.backdropPath
       ? `https://image.tmdb.org/t/p/w780${item.backdropPath}`
       : null;
+  const titleHref = buildTitleHref(item.mediaType, item.id, item.title);
 
   return (
     <div
@@ -39,7 +41,7 @@ export function PosterCard({
     >
       <div className="poster-card relative aspect-[2/3] w-full overflow-hidden rounded-xl border border-white/[0.08] bg-white/[0.04] shadow-xl shadow-black/45">
         <Link
-          href={`/title/${item.mediaType}/${item.id}`}
+          href={titleHref}
           prefetch={false}
           className="block h-full w-full"
         >
@@ -94,7 +96,7 @@ export function PosterCard({
         {/* Hover action overlay (fine-pointer desktop) */}
         <div className="poster-overlay pointer-events-none absolute inset-0 flex flex-col justify-end bg-gradient-to-t from-black/95 via-black/45 to-transparent p-3">
           <Link
-            href={`/title/${item.mediaType}/${item.id}`}
+            href={titleHref}
             prefetch={false}
             className="pointer-events-auto"
           >
@@ -149,7 +151,7 @@ export function PosterCard({
 
       {/* Compact caption visible on touch/smaller viewports */}
       <Link
-        href={`/title/${item.mediaType}/${item.id}`}
+        href={titleHref}
         prefetch={false}
         className="mt-2 block px-0.5 lg:hidden"
       >

@@ -1,3 +1,4 @@
+import { buildWatchHref } from "./media-slug.ts";
 import type { FavoriteItem, MediaItem, MediaType, WatchProgressItem } from "./types";
 
 const PROGRESS_KEY = "contigo.progress.v1";
@@ -45,17 +46,13 @@ export function buildContinueWatchHref(
   item: Pick<
     WatchProgressItem,
     "mediaType" | "tmdbId" | "season" | "episode" | "positionSec"
-  >
+  > & { title?: string | null }
 ): string {
-  const params = new URLSearchParams();
-  if (item.mediaType === "tv") {
-    params.set("s", String(Math.max(1, Math.trunc(item.season || 1))));
-    params.set("e", String(Math.max(1, Math.trunc(item.episode || 1))));
-  }
-  const startSec = Math.max(0, Math.floor(item.positionSec || 0));
-  if (startSec > 0) params.set("t", String(startSec));
-  const qs = params.toString();
-  return `/watch/${item.mediaType}/${item.tmdbId}${qs ? `?${qs}` : ""}`;
+  return buildWatchHref(item.mediaType, item.tmdbId, item.title, {
+    season: item.season,
+    episode: item.episode,
+    startSec: item.positionSec,
+  });
 }
 
 export function toggleLocalFavoriteList(

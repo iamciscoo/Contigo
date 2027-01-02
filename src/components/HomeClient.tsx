@@ -36,6 +36,7 @@ import {
   type LocalProfile,
 } from "@/lib/client-id";
 import { ensureGsapRegistered, gsap, ScrollTrigger } from "@/lib/gsap";
+import { buildTitleHref, buildWatchHref } from "@/lib/media-slug";
 import {
   buildContinueWatchHref,
   readLocalFavorites,
@@ -596,11 +597,14 @@ export function HomeClient({ catalog }: { catalog: HomeCatalog }) {
 
                 <div className="hero-stagger hero-stagger-4 mt-6 flex flex-wrap items-center gap-3">
                   <Link
-                    href={
+                    href={buildWatchHref(
+                      activeHero.mediaType,
+                      activeHero.id,
+                      activeHero.title,
                       activeHero.mediaType === "tv"
-                        ? `/watch/tv/${activeHero.id}?s=1&e=1`
-                        : `/watch/movie/${activeHero.id}`
-                    }
+                        ? { season: 1, episode: 1 }
+                        : undefined
+                    )}
                     prefetch={false}
                     className="btn-tactile inline-flex h-12 items-center gap-2.5 whitespace-nowrap rounded-full bg-white px-7 text-sm font-bold text-[#07070b] shadow-xl shadow-black/40 hover:bg-white/90"
                   >
@@ -657,7 +661,11 @@ export function HomeClient({ catalog }: { catalog: HomeCatalog }) {
                     </button>
                     <span className="h-5 w-px bg-white/18" aria-hidden="true" />
                     <Link
-                      href={`/title/${activeHero.mediaType}/${activeHero.id}`}
+                      href={buildTitleHref(
+                        activeHero.mediaType,
+                        activeHero.id,
+                        activeHero.title
+                      )}
                       prefetch={false}
                       aria-label="More Info"
                       className="btn-tactile inline-flex h-full items-center justify-center px-4 text-white hover:bg-white/12"

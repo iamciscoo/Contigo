@@ -76,7 +76,7 @@ export function buildBeamCubeJsonUrl(
     : `${BEAMCUBE_ORIGIN}/embed/movie/${id}.json`;
 }
 
-const BEAMCUBE_CACHE_TTL_MS = 180_000;
+const BEAMCUBE_CACHE_TTL_MS = 600_000;
 const beamCubeAvailabilityCache = new Map<
   string,
   { expiresAt: number; value: BeamCubeAvailability }
@@ -105,7 +105,7 @@ export async function checkBeamCubeAvailability(
       ...data,
       available: Boolean(res.ok && data.available),
     };
-    if (beamCubeAvailabilityCache.size >= 200) {
+    if (beamCubeAvailabilityCache.size >= 500) {
       const oldest = beamCubeAvailabilityCache.keys().next().value;
       if (oldest) beamCubeAvailabilityCache.delete(oldest);
     }

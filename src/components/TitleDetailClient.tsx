@@ -25,6 +25,7 @@ import {
   type LocalProfile,
 } from "@/lib/client-id";
 import { ensureGsapRegistered, gsap, ScrollTrigger } from "@/lib/gsap";
+import { buildPersonHref, buildWatchHref } from "@/lib/media-slug";
 import {
   readLocalFavorites,
   toggleLocalFavoriteList,
@@ -280,10 +281,12 @@ export function TitleDetailClient({
     }).catch(() => {});
   }
 
-  const soloHref =
-    mediaType === "tv"
-      ? `/watch/tv/${tmdbId}?s=${season}&e=1`
-      : `/watch/movie/${tmdbId}`;
+  const soloHref = buildWatchHref(
+    mediaType,
+    tmdbId,
+    title,
+    mediaType === "tv" ? { season, episode: 1 } : undefined
+  );
 
   const runtimeLabel = details?.runtime
     ? `${Math.floor(details.runtime / 60)}h ${details.runtime % 60}m`
@@ -556,7 +559,10 @@ export function TitleDetailClient({
                           ? `https://image.tmdb.org/t/p/w780${details.backdropPath}`
                           : null;
                       const isFallbackArt = !ep.stillPath && Boolean(stillUrl);
-                      const soloEpHref = `/watch/tv/${tmdbId}?s=${ep.seasonNumber}&e=${ep.episodeNumber}`;
+                      const soloEpHref = buildWatchHref("tv", tmdbId, title, {
+                        season: ep.seasonNumber,
+                        episode: ep.episodeNumber,
+                      });
 
                       return (
                         <div
@@ -663,7 +669,7 @@ export function TitleDetailClient({
                   {details.cast.map((actor) => (
                     <Link
                       key={actor.id}
-                      href={`/person/${actor.id}`}
+                      href={buildPersonHref(actor.id, actor.name)}
                       prefetch={false}
                       data-gsap-item=""
                       className="btn-tactile group flex w-24 shrink-0 snap-start flex-col items-center text-center focus:outline-none sm:w-28"

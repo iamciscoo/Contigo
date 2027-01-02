@@ -31,6 +31,7 @@ import {
   type LocalProfile,
 } from "@/lib/client-id";
 import { saveLocalProgressItem } from "@/lib/local-library";
+import { buildTitleHref, buildWatchHref } from "@/lib/media-slug";
 import { formatClock } from "@/lib/sync";
 import { useTheaterFullscreen } from "@/lib/use-theater-fullscreen";
 import type {
@@ -238,7 +239,9 @@ export function WatchSoloClient({
     timeRef.current = 0;
     setCurrentTime(0);
     setPlayerError(null);
-    router.replace(`/watch/tv/${tmdbId}?s=${nextSeason}&e=1`);
+    router.replace(
+      buildWatchHref("tv", tmdbId, title, { season: nextSeason, episode: 1 })
+    );
 
     const [detailRes, checkRes] = await Promise.all([
       fetch(`/api/tmdb/details?type=tv&id=${tmdbId}&season=${nextSeason}`)
@@ -259,7 +262,9 @@ export function WatchSoloClient({
     timeRef.current = 0;
     setCurrentTime(0);
     setPlayerError(null);
-    router.replace(`/watch/tv/${tmdbId}?s=${season}&e=${nextEp}`);
+    router.replace(
+      buildWatchHref("tv", tmdbId, title, { season, episode: nextEp })
+    );
     const res = await fetch(
       `/api/beamcube/check?type=tv&id=${tmdbId}&season=${season}&episode=${nextEp}`
     )
@@ -370,7 +375,7 @@ export function WatchSoloClient({
             </button>
 
             <Link
-              href={`/title/${mediaType}/${tmdbId}`}
+              href={buildTitleHref(mediaType, tmdbId, title)}
               prefetch={false}
               className="btn-tactile inline-flex h-9 items-center gap-1.5 rounded-full border border-white/15 bg-white/[0.07] px-3.5 text-xs font-semibold text-white hover:bg-white/14"
             >

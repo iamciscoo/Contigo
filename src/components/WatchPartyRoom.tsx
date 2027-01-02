@@ -38,6 +38,7 @@ import { GlassSelect } from "./GlassSelect";
 import { PartyChatPanel } from "./PartyChatPanel";
 import { PlayerErrorNotice } from "./PlayerErrorNotice";
 import { buildBeamCubeEmbedUrl } from "@/lib/beamcube";
+import { buildWatchHref } from "@/lib/media-slug";
 import { hasCustomDisplayName, loadLocalProfile, saveLocalProfile } from "@/lib/client-id";
 import { computeExpectedTime, formatClock } from "@/lib/sync";
 import { usePartySync } from "@/lib/use-party-sync";
@@ -306,16 +307,13 @@ export function WatchPartyRoom({
       ).catch(() => {});
     }
     const sec = Math.max(0, Math.floor(localTime || party.positionSec || 0));
-    const params = new URLSearchParams();
-    if (party.mediaType === "tv") {
-      params.set("s", String(party.season));
-      params.set("e", String(party.episode));
-    }
-    if (sec >= 1) {
-      params.set("t", String(sec));
-    }
-    const qs = params.toString();
-    router.push(`/watch/${party.mediaType}/${party.tmdbId}${qs ? `?${qs}` : ""}`);
+    router.push(
+      buildWatchHref(party.mediaType, party.tmdbId, party.title, {
+        season: party.mediaType === "tv" ? party.season : undefined,
+        episode: party.mediaType === "tv" ? party.episode : undefined,
+        startSec: sec >= 1 ? sec : undefined,
+      })
+    );
   }
 
   async function searchSwitchTitles() {

@@ -62,6 +62,8 @@ export function getPool(): Pool {
     globalThis.__contigoPool = new Pool({
       connectionString,
       max: 10,
+      idleTimeoutMillis: 30_000,
+      connectionTimeoutMillis: 5_000,
       ssl: buildSslConfig(connectionString),
     });
   }
