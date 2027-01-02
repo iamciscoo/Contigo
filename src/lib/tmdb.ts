@@ -15,7 +15,7 @@ import { dedupeAndSortPersonCredits } from "./person-helpers";
 
 const TMDB_BASE = "https://api.themoviedb.org/3";
 const TMDB_IMG_BASE = "https://image.tmdb.org/t/p";
-const MAX_TMDB_CACHE_ENTRIES = 250;
+const MAX_TMDB_CACHE_ENTRIES = 800;
 
 const tmdbMemoryCache = new Map<string, { expiresAt: number; data: unknown }>();
 const tmdbInFlight = new Map<string, Promise<unknown>>();
@@ -89,25 +89,31 @@ async function tmdbFetch<T>(
   }
 
   const requestPromise = (async () => {
-    const res = await fetch(url.toString(), {
-      headers,
-      signal: AbortSignal.timeout(7000),
-      next: { revalidate: revalidateSec },
-    });
+    try {
+      const res = await fetch(url.toString(), {
+        headers,
+        signal: AbortSignal.timeout(7000),
+        next: { revalidate: revalidateSec },
+      });
 
-    if (!res.ok) {
-      throw new Error(`TMDB request failed (${res.status}) for ${endpoint}`);
+      if (!res.ok) {
+        throw new Error(`TMDB request failed (${res.status}) for ${endpoint}`);
+      }
+      const json = (await res.json()) as T;
+      if (tmdbMemoryCache.size >= MAX_TMDB_CACHE_ENTRIES) {
+        const oldestKey = tmdbMemoryCache.keys().next().value;
+        if (oldestKey) tmdbMemoryCache.delete(oldestKey);
+      }
+      tmdbMemoryCache.set(cacheKey, {
+        expiresAt: Date.now() + revalidateSec * 1000,
+        data: json,
+      });
+      return json;
+    } catch (err) {
+      // Serve stale cached response on transient TMDB timeouts so pages stay fast.
+      if (cached) return cached.data as T;
+      throw err;
     }
-    const json = (await res.json()) as T;
-    if (tmdbMemoryCache.size >= MAX_TMDB_CACHE_ENTRIES) {
-      const oldestKey = tmdbMemoryCache.keys().next().value;
-      if (oldestKey) tmdbMemoryCache.delete(oldestKey);
-    }
-    tmdbMemoryCache.set(cacheKey, {
-      expiresAt: Date.now() + revalidateSec * 1000,
-      data: json,
-    });
-    return json;
   })().finally(() => {
     tmdbInFlight.delete(cacheKey);
   });
@@ -331,7 +337,7 @@ export async function getHomeCatalog(): Promise<HomeCatalog> {
 
     if (trendingMovies.length > 0 || trendingSeries.length > 0) {
       homeCatalogCache = {
-        expiresAt: Date.now() + 300_000,
+        expiresAt: Date.now() + 900_000,
         value: catalog,
       };
     }

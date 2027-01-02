@@ -8,6 +8,7 @@ export default function robots(): MetadataRoute.Robots {
         allow: ["/", "/explore"],
         disallow: [
           "/api/",
+          "/admin",
           "/party/",
           "/watch/",
           "/title/",

@@ -1,4 +1,5 @@
 import type { Metadata, Viewport } from "next";
+import Script from "next/script";
 import "./globals.css";
 
 const rawSiteUrl = process.env.NEXT_PUBLIC_SITE_URL?.trim();
@@ -94,6 +95,13 @@ export default function RootLayout({
       </head>
       <body className="font-sans antialiased bg-[#0b0912] text-[#f6f6fa] selection:bg-[#FF5C93]/30 selection:text-white">
         {children}
+        {process.env.NEXT_PUBLIC_UMAMI_WEBSITE_ID?.trim() ? (
+          <Script
+            src={process.env.NEXT_PUBLIC_UMAMI_SCRIPT_URL?.trim() || "/u/script.js"}
+            data-website-id={process.env.NEXT_PUBLIC_UMAMI_WEBSITE_ID.trim()}
+            strategy="afterInteractive"
+          />
+        ) : null}
       </body>
     </html>
   );
