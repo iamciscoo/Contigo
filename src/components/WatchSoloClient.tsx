@@ -572,7 +572,7 @@ export function WatchSoloClient({
               className={
                 isTheater
                   ? "relative min-h-0 flex-1 bg-black"
-                  : "relative aspect-video w-full bg-black sm:aspect-auto sm:h-[420px] lg:h-[580px] xl:h-[min(78dvh,680px)]"
+                  : "relative h-[310px] w-full bg-black sm:h-[420px] lg:h-[580px] xl:h-[min(78dvh,680px)]"
               }
             >
               <iframe

@@ -1030,7 +1030,7 @@ export function WatchPartyRoom({
                   className={
                     isTheater
                       ? "relative min-h-0 flex-1 bg-black"
-                      : "relative aspect-video w-full bg-black sm:aspect-auto sm:h-[420px] lg:h-[540px] xl:h-[580px]"
+                      : "relative h-[310px] w-full bg-black sm:h-[420px] lg:h-[540px] xl:h-[580px]"
                   }
                 >
                   <iframe
