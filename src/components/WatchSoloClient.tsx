@@ -30,6 +30,7 @@ import { TouchScrollShield } from "./TouchScrollShield";
 import {
   buildBeamCubeEmbedUrl,
   parseBeamCubeMessage,
+  sendBeamCubeCommand,
 } from "@/lib/beamcube";
 import {
   hasCustomDisplayName,
@@ -91,6 +92,8 @@ export function WatchSoloClient({
   const [theaterEpisodesOpen, setTheaterEpisodesOpen] = useState(false);
 
   const stageRef = useRef<HTMLDivElement | null>(null);
+  const iframeRef = useRef<HTMLIFrameElement | null>(null);
+  const hasStartedRef = useRef(false);
   const {
     isTheater,
     chromeHidden,
@@ -204,6 +207,9 @@ export function WatchSoloClient({
         timeRef.current = parsed.time;
         setCurrentTime(parsed.time);
       }
+      if (parsed.event === "play" || (typeof parsed.time === "number" && parsed.time > 0.5)) {
+        hasStartedRef.current = true;
+      }
       if (parsed.event === "error") {
         setPlayerError(parsed.message ?? "BeamCube could not start playback.");
       }
@@ -251,6 +257,7 @@ export function WatchSoloClient({
   async function selectSeason(nextSeason: number) {
     setSeason(nextSeason);
     setEpisode(1);
+    hasStartedRef.current = false;
     timeRef.current = 0;
     setCurrentTime(0);
     setPlayerError(null);
@@ -274,6 +281,7 @@ export function WatchSoloClient({
 
   async function selectEpisode(nextEp: number) {
     setEpisode(nextEp);
+    hasStartedRef.current = false;
     timeRef.current = 0;
     setCurrentTime(0);
     setPlayerError(null);
@@ -560,20 +568,30 @@ export function WatchSoloClient({
                 : "relative"
             }
           >
-            <div className={isTheater ? "relative min-h-0 flex-1 bg-black" : "relative"}>
+            <div
+              className={
+                isTheater
+                  ? "relative min-h-0 flex-1 bg-black"
+                  : "relative aspect-video w-full bg-black sm:aspect-auto sm:h-[420px] lg:h-[580px] xl:h-[min(78dvh,680px)]"
+              }
+            >
               <iframe
                 key={`${mediaType}:${tmdbId}:${season}:${episode}:${effectiveSubParam}`}
+                ref={iframeRef}
                 src={embedUrl}
                 title={title}
-                className={
-                  isTheater
-                    ? "h-full w-full border-0"
-                    : "aspect-video w-full border-0 sm:min-h-[380px] lg:min-h-[580px] xl:max-h-[78dvh]"
-                }
+                className="absolute inset-0 block h-full w-full border-0"
                 allow="autoplay; fullscreen; picture-in-picture; encrypted-media"
                 allowFullScreen
               />
-              <TouchScrollShield disabled={isTheater} />
+              <TouchScrollShield
+                disabled={isTheater}
+                onTap={() => {
+                  if (!hasStartedRef.current) {
+                    sendBeamCubeCommand(iframeRef.current, { command: "play" });
+                  }
+                }}
+              />
               <SubtitleOverlay
                 track={customSubtitle}
                 currentTime={currentTime}

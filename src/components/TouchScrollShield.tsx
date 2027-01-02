@@ -1,16 +1,20 @@
 "use client";
 
 import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
-import { HandTap } from "@phosphor-icons/react";
+
+interface TouchScrollShieldProps {
+  disabled: boolean;
+  onTap?: () => void;
+}
 
 /**
- * Prevents accidental brightness/volume gestures inside the cross-origin video iframe
- * while scrolling vertically on touch devices. Tapping once unlocks player controls;
- * scrolling the page relocks the scroll-safe shield cleanly.
+ * Invisible mobile scroll shield over the cross-origin video iframe.
+ * Vertical drags scroll the page natively without triggering BeamCube's brightness/volume
+ * swipes; a single clean tap silently unlocks player controls and auto-relocks on scroll.
  */
-export function TouchScrollShield({ disabled }: { disabled: boolean }) {
+export function TouchScrollShield({ disabled, onTap }: TouchScrollShieldProps) {
   const [unlocked, setUnlocked] = useState(false);
-  const tapStartRef = useRef<{ x: number; y: number } | null>(null);
+  const tapStartRef = useRef<{ x: number; y: number; time: number } | null>(null);
   const relockTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
@@ -22,12 +26,12 @@ export function TouchScrollShield({ disabled }: { disabled: boolean }) {
 
     const startScrollY = window.scrollY;
     const onScroll = () => {
-      if (Math.abs(window.scrollY - startScrollY) > 24) {
+      if (Math.abs(window.scrollY - startScrollY) > 16) {
         setUnlocked(false);
       }
     };
     window.addEventListener("scroll", onScroll, { passive: true });
-    relockTimerRef.current = setTimeout(() => setUnlocked(false), 10_000);
+    relockTimerRef.current = setTimeout(() => setUnlocked(false), 12_000);
 
     return () => {
       window.removeEventListener("scroll", onScroll);
@@ -35,26 +39,22 @@ export function TouchScrollShield({ disabled }: { disabled: boolean }) {
     };
   }, [disabled, unlocked]);
 
-  if (disabled) return null;
-
-  if (unlocked) {
-    return (
-      <button
-        type="button"
-        onClick={() => setUnlocked(false)}
-        className="btn-tactile absolute left-2.5 top-2.5 z-20 inline-flex items-center gap-1 rounded-full border border-white/20 bg-black/65 px-2.5 py-1 text-[10px] font-semibold text-white/85 backdrop-blur-md lg:hidden"
-      >
-        <span>Done (Scroll Page)</span>
-      </button>
-    );
-  }
+  if (disabled || unlocked) return null;
 
   function handlePointerDown(e: ReactPointerEvent<HTMLDivElement>) {
     if (e.pointerType === "mouse") {
       setUnlocked(true);
       return;
     }
-    tapStartRef.current = { x: e.clientX, y: e.clientY };
+    tapStartRef.current = { x: e.clientX, y: e.clientY, time: Date.now() };
+  }
+
+  function handlePointerMove(e: ReactPointerEvent<HTMLDivElement>) {
+    const start = tapStartRef.current;
+    if (!start) return;
+    if (Math.abs(e.clientX - start.x) > 8 || Math.abs(e.clientY - start.y) > 8) {
+      tapStartRef.current = null;
+    }
   }
 
   function handlePointerUp(e: ReactPointerEvent<HTMLDivElement>) {
@@ -63,26 +63,25 @@ export function TouchScrollShield({ disabled }: { disabled: boolean }) {
     if (!start) return;
     const dx = Math.abs(e.clientX - start.x);
     const dy = Math.abs(e.clientY - start.y);
-    if (dx < 10 && dy < 10) {
+    const elapsed = Date.now() - start.time;
+    if (dx < 10 && dy < 10 && elapsed < 450) {
+      // shortcut: cross-origin iframes block synthetic click forwarding, so a clean tap unlocks silently and runs onTap
       setUnlocked(true);
+      onTap?.();
     }
   }
 
   return (
     <div
       onPointerDown={handlePointerDown}
+      onPointerMove={handlePointerMove}
       onPointerUp={handlePointerUp}
       onPointerCancel={() => {
         tapStartRef.current = null;
       }}
       style={{ touchAction: "pan-y" }}
-      aria-label="Tap player to use video controls, or swipe to scroll page"
-      className="absolute inset-0 z-10 flex items-end justify-end p-2.5 lg:hidden"
-    >
-      <span className="pointer-events-none inline-flex items-center gap-1 rounded-full border border-white/15 bg-black/55 px-2.5 py-1 text-[10px] font-medium text-white/80 backdrop-blur-md">
-        <HandTap size={12} weight="fill" className="text-[#FF5C93]" />
-        <span>Tap player for controls</span>
-      </span>
-    </div>
+      aria-hidden="true"
+      className="absolute inset-0 z-10 lg:hidden"
+    />
   );
 }
